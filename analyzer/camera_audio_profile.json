@@ -1,0 +1,99 @@
+{
+  "type": "camera_audio_analyzer_profile",
+  "schema": "camera_audio_profile_v1",
+  "status": "ok",
+  "generated_at": "2026-06-30T13:32:58.744799+00:00",
+  "source": {
+    "track_vector_count": 2626,
+    "audio_vector_count": 2753,
+    "motion_timestamp_count": 2626,
+    "audio_timestamp_count": 2753
+  },
+  "profiles": {
+    "motion": {
+      "status": "ok",
+      "schema": "motion_profile_v3",
+      "record_count": 1615,
+      "total_track_vector_count": 2626
+    },
+    "audio": {
+      "status": "low_sample",
+      "schema": "audio_profile_v1",
+      "confirmed_speech_record_count": 1,
+      "total_audio_vector_count": 2753,
+      "overlay_observation_count": 2752,
+      "filtered_readable_wav_count": 5
+    }
+  },
+  "sync": {
+    "clock": "timestamp_monotonic_ns",
+    "target_window_ms": 250.0,
+    "paired_sample_count": 2626,
+    "motion_to_audio_offset_ms": {
+      "count": 2626,
+      "min": 0.0,
+      "p50": 16.0,
+      "p90": 32.0,
+      "max": 140.0
+    },
+    "audio_to_motion_offset_ms": {
+      "count": 2753,
+      "min": 0.0,
+      "p50": 63.0,
+      "p90": 1544343.0,
+      "max": 2584171.0
+    },
+    "within_50ms_rate": 0.972582,
+    "within_100ms_rate": 0.998858,
+    "within_250ms_rate": 1.0
+  },
+  "sync_validation": {
+    "motion": {
+      "total": 2626,
+      "eligible": 2626,
+      "invalid": 0,
+      "missing_timestamp": 0,
+      "missing_session_id": 0,
+      "requires_timestamp_monotonic_ns": true,
+      "requires_session_id": true
+    },
+    "audio": {
+      "total": 2753,
+      "eligible": 2753,
+      "invalid": 0,
+      "missing_timestamp": 0,
+      "missing_session_id": 0,
+      "requires_timestamp_monotonic_ns": true,
+      "requires_session_id": true
+    }
+  },
+  "learning": {
+    "motion_profile_learning_rate": 1.0,
+    "audio_confirmed_speech_rate": 0.000363,
+    "sync_alignment_rate": 1.0,
+    "detector_feedback_ready": true,
+    "feedback_targets": {
+      "motion_profile": "C:\\Users\\abc20\\Desktop\\camera interface\\Camera\\motion detector\\motion_profile.json",
+      "audio_profile": "C:\\Users\\abc20\\Desktop\\camera interface\\Audio\\audio detector\\audio_profile.json"
+    }
+  },
+  "recommendations": {
+    "use_monotonic_sync": true,
+    "keep_overlay_record_all_chunks": true,
+    "target_audio_motion_sync_ms": 250.0,
+    "minimum_sync_alignment_rate": 0.5
+  },
+  "artifact_version": {
+    "artifact_run_id": "analyze-6ca5d075",
+    "generated_at": "2026-06-30T13:32:58.744799+00:00",
+    "runtime_artifacts": {
+      "camera_audio_profile": "C:\\Users\\abc20\\Desktop\\camera interface\\analyzer\\camera_audio_profile.json",
+      "detector_feedback": "C:\\Users\\abc20\\Desktop\\camera interface\\analyzer\\detector_feedback.json",
+      "motion_feedback": "C:\\Users\\abc20\\Desktop\\camera interface\\Camera\\motion detector\\camera_audio_feedback.json",
+      "audio_feedback": "C:\\Users\\abc20\\Desktop\\camera interface\\Audio\\audio detector\\camera_audio_feedback.json",
+      "motion_profile": "C:\\Users\\abc20\\Desktop\\camera interface\\Camera\\motion detector\\motion_profile.json",
+      "audio_profile": "C:\\Users\\abc20\\Desktop\\camera interface\\Audio\\audio detector\\audio_profile.json"
+    },
+    "runtime_reload_contract": "detectors reload by artifact_run_id and generated_at"
+  }
+}

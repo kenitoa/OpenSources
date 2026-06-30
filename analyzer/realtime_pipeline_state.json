@@ -1,0 +1,164 @@
+{
+  "last_checked_at": "2026-06-30T13:43:09.222542+00:00",
+  "last_run_at": "2026-06-30T13:32:34.723729+00:00",
+  "last_source_snapshot": {
+    "file_count": 9,
+    "latest_mtime": 1782826350.128391,
+    "total_bytes": 52541320,
+    "content_hash": "c2924affde894e57a5f94a42ed5d4ae34fe31f07d33c957db70507c719009054",
+    "file_fingerprints": [
+      {
+        "path": "C:\\Users\\abc20\\Desktop\\camera interface\\data\\camera-audio-pairs.jsonl",
+        "size": 5945464,
+        "mtime_ns": 1782826350126793800,
+        "sha256": "2318137f0c1c8199dcc8fbbd121d6d52822bca247da5cd6c18ad09cb8d9f2802"
+      },
+      {
+        "path": "C:\\Users\\abc20\\Desktop\\camera interface\\data\\pairArchives\\camera-audio-pairs-20260630-215016.jsonl",
+        "size": 12575384,
+        "mtime_ns": 1782823816370966800,
+        "sha256": "9e232bf0d1a08fb3babfe9556f9753497f335df413431b13425a0ac7b116b478"
+      },
+      {
+        "path": "C:\\Users\\abc20\\Desktop\\camera interface\\data\\pairArchives\\camera-audio-pairs-20260630-221823.jsonl",
+        "size": 12577852,
+        "mtime_ns": 1782825503357602800,
+        "sha256": "5ffb363c6685313b52327df394bdbf3077041437dc2f458cae5f54b44dba1abf"
+      },
+      {
+        "path": "C:\\Users\\abc20\\Desktop\\camera interface\\data\\pairArchives\\camera-audio-pairs-20260630-223214.jsonl",
+        "size": 12570464,
+        "mtime_ns": 1782826334371405500,
+        "sha256": "c2bdb7969f3dfed920743ff83074906aa1c9a191fe9af17e843935b05de0c4fe"
+      },
+      {
+        "path": "C:\\Users\\abc20\\Desktop\\camera interface\\data\\rowData\\camera-audio-20260630-161737.wav",
+        "size": 4229164,
+        "mtime_ns": 1782803996369007100,
+        "sha256": "827914ea5592b2ef20ee2989175f41e75ff5a2d3400739338ef8c15182fde92e"
+      },
+      {
+        "path": "C:\\Users\\abc20\\Desktop\\camera interface\\data\\rowData\\camera-audio-20260630-214823.wav",
+        "size": 884780,
+        "mtime_ns": 1782823732616367000,
+        "sha256": "6aab1e8a56100c3dcebc5096f4018c052325d62b9851fb78757551bcb1001bab"
+      },
+      {
+        "path": "C:\\Users\\abc20\\Desktop\\camera interface\\data\\rowData\\camera-audio-20260630-215006.wav",
+        "size": 1183788,
+        "mtime_ns": 1782823846045085700,
+        "sha256": "800f626cfbd6606718aa810b8113d4d1632725936a03fa28c7136ae0b37ce581"
+      },
+      {
+        "path": "C:\\Users\\abc20\\Desktop\\camera interface\\data\\rowData\\camera-audio-20260630-221747.wav",
+        "size": 1478700,
+        "mtime_ns": 1782825518849234400,
+        "sha256": "093c27fb5278d159396f367acd0d49c326433252659241ce6857775a5766565a"
+      },
+      {
+        "path": "C:\\Users\\abc20\\Desktop\\camera interface\\data\\rowData\\camera-audio-20260630-223150.wav",
+        "size": 1095724,
+        "mtime_ns": 1782826350128391100,
+        "sha256": "fd76ad6f89b91fd32ceed57d654e7a38ff70a979cc043f8ed12a1187ad4d92fe"
+      }
+    ],
+    "ignored_test_wav_count": 10,
+    "ignored_test_wav_paths": [
+      "C:\\Users\\abc20\\Desktop\\camera interface\\data\\rowData\\live-camera-audio-test-20260630-175208.wav",
+      "C:\\Users\\abc20\\Desktop\\camera interface\\data\\rowData\\live-camera-audio-test-20260630-175947.wav",
+      "C:\\Users\\abc20\\Desktop\\camera interface\\data\\rowData\\live-camera-audio-test-20260630-180312.wav",
+      "C:\\Users\\abc20\\Desktop\\camera interface\\data\\rowData\\live-camera-audio-test-20260630-181018.wav",
+      "C:\\Users\\abc20\\Desktop\\camera interface\\data\\rowData\\live-camera-audio-test-20260630-183047.wav",
+      "C:\\Users\\abc20\\Desktop\\camera interface\\data\\rowData\\live-camera-audio-test-20260630-183402.wav",
+      "C:\\Users\\abc20\\Desktop\\camera interface\\data\\rowData\\live-camera-audio-test-20260630-200930.wav",
+      "C:\\Users\\abc20\\Desktop\\camera interface\\data\\rowData\\live-camera-audio-test-20260630-202647.wav",
+      "C:\\Users\\abc20\\Desktop\\camera interface\\data\\rowData\\live-camera-audio-test-20260630-204051.wav",
+      "C:\\Users\\abc20\\Desktop\\camera interface\\data\\rowData\\live-camera-audio-test-20260630-205223.wav"
+    ],
+    "legacy_session_files_included": false
+  },
+  "last_result": {
+    "type": "camera_audio_realtime_pipeline_run",
+    "schema": "realtime_pipeline_state_v1",
+    "status": "skipped",
+    "reason": "no_source_change",
+    "requested_reason": "interval",
+    "generated_at": "2026-06-30T13:43:09.222542+00:00",
+    "source_snapshot": {
+      "file_count": 9,
+      "latest_mtime": 1782826350.128391,
+      "total_bytes": 52541320,
+      "content_hash": "c2924affde894e57a5f94a42ed5d4ae34fe31f07d33c957db70507c719009054",
+      "file_fingerprints": [
+        {
+          "path": "C:\\Users\\abc20\\Desktop\\camera interface\\data\\camera-audio-pairs.jsonl",
+          "size": 5945464,
+          "mtime_ns": 1782826350126793800,
+          "sha256": "2318137f0c1c8199dcc8fbbd121d6d52822bca247da5cd6c18ad09cb8d9f2802"
+        },
+        {
+          "path": "C:\\Users\\abc20\\Desktop\\camera interface\\data\\pairArchives\\camera-audio-pairs-20260630-215016.jsonl",
+          "size": 12575384,
+          "mtime_ns": 1782823816370966800,
+          "sha256": "9e232bf0d1a08fb3babfe9556f9753497f335df413431b13425a0ac7b116b478"
+        },
+        {
+          "path": "C:\\Users\\abc20\\Desktop\\camera interface\\data\\pairArchives\\camera-audio-pairs-20260630-221823.jsonl",
+          "size": 12577852,
+          "mtime_ns": 1782825503357602800,
+          "sha256": "5ffb363c6685313b52327df394bdbf3077041437dc2f458cae5f54b44dba1abf"
+        },
+        {
+          "path": "C:\\Users\\abc20\\Desktop\\camera interface\\data\\pairArchives\\camera-audio-pairs-20260630-223214.jsonl",
+          "size": 12570464,
+          "mtime_ns": 1782826334371405500,
+          "sha256": "c2bdb7969f3dfed920743ff83074906aa1c9a191fe9af17e843935b05de0c4fe"
+        },
+        {
+          "path": "C:\\Users\\abc20\\Desktop\\camera interface\\data\\rowData\\camera-audio-20260630-161737.wav",
+          "size": 4229164,
+          "mtime_ns": 1782803996369007100,
+          "sha256": "827914ea5592b2ef20ee2989175f41e75ff5a2d3400739338ef8c15182fde92e"
+        },
+        {
+          "path": "C:\\Users\\abc20\\Desktop\\camera interface\\data\\rowData\\camera-audio-20260630-214823.wav",
+          "size": 884780,
+          "mtime_ns": 1782823732616367000,
+          "sha256": "6aab1e8a56100c3dcebc5096f4018c052325d62b9851fb78757551bcb1001bab"
+        },
+        {
+          "path": "C:\\Users\\abc20\\Desktop\\camera interface\\data\\rowData\\camera-audio-20260630-215006.wav",
+          "size": 1183788,
+          "mtime_ns": 1782823846045085700,
+          "sha256": "800f626cfbd6606718aa810b8113d4d1632725936a03fa28c7136ae0b37ce581"
+        },
+        {
+          "path": "C:\\Users\\abc20\\Desktop\\camera interface\\data\\rowData\\camera-audio-20260630-221747.wav",
+          "size": 1478700,
+          "mtime_ns": 1782825518849234400,
+          "sha256": "093c27fb5278d159396f367acd0d49c326433252659241ce6857775a5766565a"
+        },
+        {
+          "path": "C:\\Users\\abc20\\Desktop\\camera interface\\data\\rowData\\camera-audio-20260630-223150.wav",
+          "size": 1095724,
+          "mtime_ns": 1782826350128391100,
+          "sha256": "fd76ad6f89b91fd32ceed57d654e7a38ff70a979cc043f8ed12a1187ad4d92fe"
+        }
+      ],
+      "ignored_test_wav_count": 10,
+      "ignored_test_wav_paths": [
+        "C:\\Users\\abc20\\Desktop\\camera interface\\data\\rowData\\live-camera-audio-test-20260630-175208.wav",
+        "C:\\Users\\abc20\\Desktop\\camera interface\\data\\rowData\\live-camera-audio-test-20260630-175947.wav",
+        "C:\\Users\\abc20\\Desktop\\camera interface\\data\\rowData\\live-camera-audio-test-20260630-180312.wav",
+        "C:\\Users\\abc20\\Desktop\\camera interface\\data\\rowData\\live-camera-audio-test-20260630-181018.wav",
+        "C:\\Users\\abc20\\Desktop\\camera interface\\data\\rowData\\live-camera-audio-test-20260630-183047.wav",
+        "C:\\Users\\abc20\\Desktop\\camera interface\\data\\rowData\\live-camera-audio-test-20260630-183402.wav",
+        "C:\\Users\\abc20\\Desktop\\camera interface\\data\\rowData\\live-camera-audio-test-20260630-200930.wav",
+        "C:\\Users\\abc20\\Desktop\\camera interface\\data\\rowData\\live-camera-audio-test-20260630-202647.wav",
+        "C:\\Users\\abc20\\Desktop\\camera interface\\data\\rowData\\live-camera-audio-test-20260630-204051.wav",
+        "C:\\Users\\abc20\\Desktop\\camera interface\\data\\rowData\\live-camera-audio-test-20260630-205223.wav"
+      ],
+      "legacy_session_files_included": false
+    }
+  }
+}

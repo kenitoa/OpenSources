@@ -1,0 +1,177 @@
+{
+  "type": "audio_analyzer_profile",
+  "schema": "audio_profile_v1",
+  "status": "low_sample",
+  "generated_at": "2026-06-30T13:32:56.461529+00:00",
+  "source": {
+    "audio_data_source": "C:\\Users\\abc20\\Desktop\\camera interface\\data\\camera-audio-pairs.jsonl",
+    "filtered_audio_source": "C:\\Users\\abc20\\Desktop\\camera interface\\data\\filteringData",
+    "record_count": 1,
+    "total_audio_vector_count": 2753,
+    "confirmed_speech_record_count": 1,
+    "filtered_wav_count": 5,
+    "filtered_ignored_test_wav_count": 10,
+    "filtered_readable_wav_count": 5,
+    "overlay_observation_count": 2752,
+    "speech_detected_count": 4,
+    "session_count": 1,
+    "event_count": 1,
+    "schema_counts": {
+      "audio_vector_v1": 1,
+      "audio_vector_unknown": 0
+    },
+    "total_schema_counts": {
+      "audio_vector_v1": 2753,
+      "audio_vector_unknown": 0
+    }
+  },
+  "interpretation": {
+    "total_audio_vectors": 2753,
+    "confirmed_speech_vectors": 1,
+    "overlay_observation_vectors": 2752,
+    "threshold_learning_uses_confirmed_speech_only": true,
+    "overlay_observations_are_not_confirmed_speech": true
+  },
+  "processing_contract": {
+    "live_detection_path": "raw_pcm16_microphone_chunks",
+    "live_detection_uses_filtered_wav": false,
+    "filtered_wav_role": "offline_analyzer_review_quality_evidence",
+    "filtered_wav_does_not_replace_live_pcm_detection": true,
+    "not_stt": true,
+    "not_semantic_or_emotion_analysis": true
+  },
+  "stats": {
+    "rms": {
+      "count": 1,
+      "min": 0.005624,
+      "p10": 0.005624,
+      "p50": 0.005624,
+      "p90": 0.005624,
+      "max": 0.005624
+    },
+    "peak": {
+      "count": 1,
+      "min": 0.018311,
+      "p10": 0.018311,
+      "p50": 0.018311,
+      "p90": 0.018311,
+      "max": 0.018311
+    },
+    "dbfs": {
+      "count": 1,
+      "min": -44.999217,
+      "p10": -44.999217,
+      "p50": -44.999217,
+      "p90": -44.999217,
+      "max": -44.999217
+    },
+    "zero_crossing_rate": {
+      "count": 1,
+      "min": 0.238514,
+      "p10": 0.238514,
+      "p50": 0.238514,
+      "p90": 0.238514,
+      "max": 0.238514
+    },
+    "duration_seconds": {
+      "count": 1,
+      "min": 0.064,
+      "p10": 0.064,
+      "p50": 0.064,
+      "p90": 0.064,
+      "max": 0.064
+    },
+    "clipping_ratio": {
+      "count": 1,
+      "min": 0.0,
+      "p10": 0.0,
+      "p50": 0.0,
+      "p90": 0.0,
+      "max": 0.0
+    },
+    "filtered_wav": {
+      "rms": {
+        "count": 5,
+        "min": 0.000615,
+        "p10": 0.000685,
+        "p50": 0.001052,
+        "p90": 0.025281,
+        "max": 0.041355
+      },
+      "peak": {
+        "count": 5,
+        "min": 0.017059,
+        "p10": 0.026825,
+        "p50": 0.043396,
+        "p90": 0.414777,
+        "max": 0.650543
+      },
+      "dbfs": {
+        "count": 5,
+        "min": -64.221068,
+        "p10": -63.351046,
+        "p50": -59.561776,
+        "p90": -40.05983,
+        "max": -27.669436
+      },
+      "clipping_ratio": {
+        "count": 5,
+        "min": 0.0,
+        "p10": 0.0,
+        "p50": 0.0,
+        "p90": 0.0,
+        "max": 0.0
+      },
+      "duration_seconds": {
+        "count": 5,
+        "min": 27.648,
+        "p10": 30.2848,
+        "p50": 36.992,
+        "p90": 97.7792,
+        "max": 132.16
+      }
+    }
+  },
+  "filtered_audio": {
+    "source": "C:\\Users\\abc20\\Desktop\\camera interface\\data\\filteringData",
+    "wav_count": 5,
+    "ignored_test_wav_count": 10,
+    "ignored_test_wav_paths": [
+      "C:\\Users\\abc20\\Desktop\\camera interface\\data\\filteringData\\live-camera-audio-test-20260630-175208-filtered.wav",
+      "C:\\Users\\abc20\\Desktop\\camera interface\\data\\filteringData\\live-camera-audio-test-20260630-175947-filtered.wav",
+      "C:\\Users\\abc20\\Desktop\\camera interface\\data\\filteringData\\live-camera-audio-test-20260630-180312-filtered.wav",
+      "C:\\Users\\abc20\\Desktop\\camera interface\\data\\filteringData\\live-camera-audio-test-20260630-181018-filtered.wav",
+      "C:\\Users\\abc20\\Desktop\\camera interface\\data\\filteringData\\live-camera-audio-test-20260630-183047-filtered.wav",
+      "C:\\Users\\abc20\\Desktop\\camera interface\\data\\filteringData\\live-camera-audio-test-20260630-183402-filtered.wav",
+      "C:\\Users\\abc20\\Desktop\\camera interface\\data\\filteringData\\live-camera-audio-test-20260630-200930-filtered.wav",
+      "C:\\Users\\abc20\\Desktop\\camera interface\\data\\filteringData\\live-camera-audio-test-20260630-202647-filtered.wav",
+      "C:\\Users\\abc20\\Desktop\\camera interface\\data\\filteringData\\live-camera-audio-test-20260630-204051-filtered.wav",
+      "C:\\Users\\abc20\\Desktop\\camera interface\\data\\filteringData\\live-camera-audio-test-20260630-205223-filtered.wav"
+    ],
+    "readable_wav_count": 5,
+    "unreadable_wav_count": 0,
+    "duration_seconds": 277.248,
+    "quality": {
+      "filtered_audio_ready": true,
+      "low_clipping_rate": 1.0,
+      "usable_voice_level_rate": 0.2
+    }
+  },
+  "recommendations": {
+    "rms_threshold": 0.005,
+    "peak_threshold": 0.015,
+    "confirmation_chunks": 2,
+    "silence_hold_chunks": 8,
+    "min_event_chunks": 2,
+    "clipping_ratio_threshold": 0.01,
+    "prefer_filtered_wav_for_audio_review": true,
+    "filtered_wav_ready": true,
+    "filtered_wav_usable_voice_level_rate": 0.2,
+    "filtered_wav_low_clipping_rate": 1.0
+  },
+  "transform_profile": {
+    "path": "C:\\Users\\abc20\\Desktop\\camera interface\\Transform\\audio_transform_profile.json",
+    "status": "ready",
+    "reason": "quiet_or_choppy_filtered_audio_reduce_gate_strength"
+  }
+}

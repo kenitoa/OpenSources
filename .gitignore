@@ -1,0 +1,27 @@
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Local camera/audio runtime evidence
+data/camera-audio-pairs.jsonl
+data/audio-transform-manifest.jsonl
+data/pairArchives/*.jsonl
+data/rowData/*.wav
+data/filteringData/*.wav
+data/runtimeTasks/*.task
+data/trainingData/*.jsonl
+data/testData/**
+
+# Large local model/runtime binaries
+*.onnx
+data/SampleData/*.task
+
+# Local UI captures
+Camera/camera input/snapshots/
+
+# Keep policy/readme files visible
+!data/README.md
+!data/LOCAL_ONLY.md
+!data/**/README.md
+!data/testData/
+!data/testData/README.md
