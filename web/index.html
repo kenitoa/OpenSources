@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; object-src 'none'; base-uri 'none'">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#0c131f">
+    <title>Motion Camera · 얼굴 표정 분석</title>
+    <link rel="icon" href="mark.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="style.css">
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <main class="workspace" id="workspace" data-state="idle">
+      <header>
+        <h1><svg aria-hidden="true"><use href="icons.svg#video"/></svg>Motion Camera</h1>
+        <button class="guide" id="help" aria-haspopup="dialog">
+          <svg aria-hidden="true"><use href="icons.svg#help"/></svg>사용 방법
+        </button>
+      </header>
+
+      <div class="analysis">
+        <section class="viewfinder" aria-label="얼굴 윤곽과 캐릭터 미리보기">
+          <video id="camera" autoplay muted playsinline hidden></video>
+          <div class="status"><span id="status" role="status">미리보기</span><strong id="expression"></strong></div>
+          <button class="expand" id="expand" aria-label="전체 화면" title="전체 화면" hidden>
+            <svg aria-hidden="true"><use href="icons.svg#expand"/></svg>
+          </button>
+          <canvas id="contour" aria-hidden="true"></canvas>
+          <div class="capture">
+            <label>화면 조명
+              <select id="light">
+                <option value="auto">자동</option>
+                <option value="on">켜기</option>
+                <option value="off">끄기</option>
+              </select>
+            </label>
+            <span id="stats"></span>
+          </div>
+        </section>
+
+        <section id="panel" aria-label="얼굴 분석 도구">
+          <div id="tools" role="group" aria-label="분석 도구">
+            <button aria-controls="learning" aria-pressed="true">자가 보정</button>
+            <button aria-controls="analysis" aria-pressed="false">표정 분석</button>
+            <button aria-controls="avatar" aria-pressed="false">아바타</button>
+          </div>
+          <section id="learning" class="tool">
+            <h2 id="learning-title">내 표정에 맞춰 보정하기</h2>
+            <p id="learning-hint">카메라를 켜고 정면을 보면 평소 얼굴의 움직임을 자동으로 학습해요.</p>
+            <div class="readout"><span id="phase">학습 대기</span><strong id="progress">0%</strong></div>
+            <progress id="training" max="1" value="0" aria-label="무표정 학습 진행률"></progress>
+            <div class="measurement">
+              <h3>무표정에서 감지된 평균 강도</h3>
+              <div class="numbers">
+                <span>보정 전<strong id="before">—</strong></span>
+                <span>보정 후<strong id="after">—</strong></span>
+              </div>
+              <p>학습에서 따로 뺀 6프레임의 51개 동작을 비교해요.</p>
+            </div>
+            <label class="check"><input type="checkbox" id="remember">이 기기에 보정값 저장</label>
+            <p id="storage-error" role="status"></p>
+            <div class="tool-actions">
+              <button id="calibrate" disabled>직접 보정</button>
+              <button id="reset" disabled>초기화</button>
+            </div>
+          </section>
+          <section id="analysis" class="tool" hidden>
+            <div class="panel-header">
+              <span id="match">내 상태 기록 없음</span>
+              <button id="report" aria-haspopup="dialog">내 상태 학습</button>
+            </div>
+            <div id="groups" role="group" aria-label="얼굴 부위"></div>
+            <div id="motions" role="group" aria-label="동작별 강도"></div>
+            <div class="trace">
+              <div class="trace-title">
+                <strong id="selected"></strong>
+                <strong id="strength"></strong>
+              </div>
+              <canvas aria-label="선택한 동작의 최근 5초 강도 변화" role="img"></canvas>
+              <div class="axis"><span>5초 전</span><span>현재</span></div>
+            </div>
+          </section>
+          <section id="avatar" class="tool" aria-label="얼굴 벡터" hidden>
+            <label class="check"><input type="checkbox" id="skin">버튜버 캐릭터 표시</label>
+            <p id="skin-error" role="status"></p>
+            <div class="measurement">
+              <h3>머리 회전</h3>
+              <div class="numbers" id="angles">
+                <span>끄덕임<strong>—</strong></span>
+                <span>좌우 회전<strong>—</strong></span>
+                <span>기울기<strong>—</strong></span>
+              </div>
+            </div>
+            <div class="readout">
+              <label for="vertex">얼굴 특징점 번호</label>
+              <input id="vertex" type="number" min="0" max="477" value="1" required>
+            </div>
+            <p>캐릭터를 끄면 윤곽에 선택한 점이 표시돼요. 코끝은 1번, 왼쪽 입꼬리는 291번, 오른쪽은 61번이에요.</p>
+            <select id="space" aria-label="좌표 기준">
+              <option value="xyz">카메라 기준</option>
+              <option value="local">얼굴 기준</option>
+            </select>
+            <div class="numbers" id="coordinates">
+              <span>X<strong>—</strong></span>
+              <span>Y<strong>—</strong></span>
+              <span>Z<strong>—</strong></span>
+            </div>
+            <p id="axes"></p>
+          </section>
+        </section>
+      </div>
+
+      <section class="controls" aria-label="카메라 조작">
+        <div class="instructions" role="status" aria-atomic="true">
+          <h2 id="heading">얼굴 움직임을 분석해 보세요</h2>
+          <p id="hint">어두우면 화면이 밝아져 얼굴을 비춰요.</p>
+        </div>
+        <button id="action" class="action">
+          <svg aria-hidden="true"><use href="icons.svg#video"/></svg>
+          <span>카메라 켜기</span>
+        </button>
+      </section>
+      <footer>
+        <span><svg aria-hidden="true"><use href="icons.svg#lock"/></svg>영상은 이 기기에서만 처리되며 저장되지 않아요</span>
+        <span id="device" role="status"></span>
+      </footer>
+
+      <dialog id="mood" aria-labelledby="mood-title">
+        <div class="dialog-header">
+          <h2 id="mood-title">내 상태 학습</h2>
+          <button id="close-mood" class="close" aria-label="닫기" autofocus>
+            <svg aria-hidden="true"><use href="icons.svg#close"/></svg>
+          </button>
+        </div>
+        <p>지금 느끼는 상태를 직접 골라 표정과 연결하세요. 비슷한 표정이 나타나면 그때 기록한 상태를 보여 줘요.</p>
+        <label for="label">지금 내 상태</label>
+        <select id="label"></select>
+        <div class="readout"><span>관찰한 표정</span><strong id="observed">—</strong></div>
+        <progress id="recording" value="0" max="1" aria-label="표정 학습 진행률"></progress>
+        <p id="recording-hint" role="status"></p>
+        <div class="tool-actions">
+          <button id="record" disabled>표정 학습</button>
+          <button id="forget" disabled>기록 지우기</button>
+        </div>
+        <p>표정과 기분의 연결은 본인의 기록에만 근거해요. 카메라를 끄거나 보정을 다시 마치면 상태 기록이 지워져요.</p>
+      </dialog>
+      <dialog id="guide" aria-labelledby="guide-title">
+        <form method="dialog">
+          <div class="dialog-header">
+            <h2 id="guide-title">사용 방법</h2>
+            <button class="close" aria-label="닫기" autofocus>
+              <svg aria-hidden="true"><use href="icons.svg#close"/></svg>
+            </button>
+          </div>
+          <ol>
+            <li><strong>카메라를 켜세요</strong>권한을 허용하고 한 사람의 얼굴 전체가 화면 중앙에 오게 해 주세요. 윤곽은 거울처럼 움직여요.</li>
+            <li><strong>빛이 부족하면 화면 조명을 켜세요</strong>자동 모드는 어두울 때 화면을 밝히고 세션 동안 유지해요. 얼굴이 보이지 않으면 화면에 가까이 오거나 조명을 더해 주세요.</li>
+            <li><strong>자가 보정</strong>정면에서 편하게 무표정을 유지하세요. 학습 후에도 얼굴이 안정적일 때 기준값을 조금씩 조정해요. 저장을 선택하면 다음 실행에도 같은 기준값을 사용해요.</li>
+            <li><strong>표정 분석</strong>본인 기준 좌우 동작과 최근 5초의 강도를 확인하세요. 눈 감기와 입꼬리 올리기의 짧은 눈금은 최근 0.25초의 최고 강도예요. ‘내 상태 학습’에서 직접 기록한 상태와 비교할 수 있어요.</li>
+            <li><strong>아바타</strong>한쪽 눈을 감거나 입꼬리를 올려 보세요. 캐릭터가 거울처럼 따라 해요. 캐릭터 표시를 끄면 얼굴 윤곽에서 선택한 특징점의 위치를 확인할 수 있어요.</li>
+          </ol>
+          <p>창을 최소화하거나 다른 탭으로 이동하면 카메라가 꺼져요.</p>
+          <button class="action">확인</button>
+        </form>
+      </dialog>
+    </main>
+  </body>
+</html>

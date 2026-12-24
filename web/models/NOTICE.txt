@@ -1,0 +1,9 @@
+MediaPipe Face Landmarker (float16, version 1), Google LLC
+Unmodified model bundle distributed under the Apache License, Version 2.0.
+License text: ../vendor/LICENSE.txt
+Source: https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
+SHA-256: 64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff
+
+Guide geometry (../guide-points.js): projected and quantized from Google's
+MediaPipe canonical face model. Apache License 2.0, see ../vendor/LICENSE.txt.
+Source: https://github.com/google-ai-edge/mediapipe/blob/master/mediapipe/modules/face_geometry/data/canonical_face_model.obj

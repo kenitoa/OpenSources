@@ -1,2 +1,0 @@
-numpy>=1.26
-onnxruntime-directml>=1.18
