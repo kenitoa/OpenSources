@@ -1,8 +1,6 @@
 import { createTrackingState } from './tracking-state.js';
 
-const sampleInterval = 1000 / 30 - 2;
 const startupLimit = 15000;
-const inferenceWidth = 640;
 const desktop = window.chrome?.webview;
 
 async function configureCamera(track) {
@@ -26,7 +24,10 @@ function release(stream) {
   for (const track of stream.getTracks()) track.stop();
 }
 
-export function openCamera(video, events) {
+export function openCamera(video, events, { deviceId, economy } = {}) {
+  const frameRate = economy ? 15 : 30;
+  const sampleInterval = 1000 / frameRate - 2;
+  const inferenceWidth = economy ? 480 : 640;
   let closed = false;
   let worker;
   let stream;
@@ -106,6 +107,7 @@ export function openCamera(video, events) {
     // Consumers copy their history and pose before the next capture.
     buffer = data.face?.buffer;
     const now = performance.now();
+    events.result(data, now);
     if (track.muted) return tracking.pause();
     measure(data, now);
     const expiry = tracking.result(data, now);
@@ -120,7 +122,9 @@ export function openCamera(video, events) {
     frameRequest = video.requestVideoFrameCallback(capture);
     if (track.muted || !video.videoWidth || !video.videoHeight) return;
     tracking.frame(now);
-    if (busy || now - lastSample < sampleInterval) return;
+    const skip = busy || now - lastSample < sampleInterval;
+    events.frame(now, skip);
+    if (skip) return;
     lastSample = now;
     busy = true;
     let bitmap;
@@ -158,7 +162,12 @@ export function openCamera(video, events) {
     if (closed) return;
     try {
       const granted = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 }, facingMode: 'user' },
+        video: {
+          width: { ideal: economy ? 640 : 1280 },
+          height: { ideal: economy ? 480 : 720 },
+          frameRate: { ideal: frameRate },
+          ...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: 'user' }),
+        },
         audio: false,
       });
       if (closed) {
@@ -169,7 +178,7 @@ export function openCamera(video, events) {
       track = stream.getVideoTracks()[0];
       track.onended = () => fail('NotFoundError');
       video.srcObject = stream;
-      events.loading();
+      events.loading(track);
       startupTimer = setTimeout(() => fail('ModelError'), startupLimit);
       await Promise.all([video.play(), loadModels(), configureCamera(track)]);
       if (closed) return;
@@ -177,6 +186,7 @@ export function openCamera(video, events) {
       worker.onmessage = receive;
       lastReport = performance.now();
       tracking = createTrackingState(events, lastReport);
+      events.ready();
       track.onmute = () => tracking.pause();
       checkStream();
       frameRequest = video.requestVideoFrameCallback(capture);

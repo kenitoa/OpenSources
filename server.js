@@ -32,8 +32,8 @@ const server = createServer(async (request, response) => {
     const url = new URL(file, root);
     const info = await stat(url);
     const etag = '"' + info.size + '-' + Math.floor(info.mtimeMs) + '"';
-    response.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'");
-    response.setHeader('Permissions-Policy', 'camera=(self), microphone=()');
+    response.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; media-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'");
+    response.setHeader('Permissions-Policy', 'camera=(self), microphone=(self)');
     response.setHeader('X-Content-Type-Options', 'nosniff');
     response.setHeader('Cache-Control', 'no-cache');
     response.setHeader('ETag', etag);

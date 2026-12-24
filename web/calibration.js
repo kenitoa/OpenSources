@@ -366,7 +366,7 @@ export function createCalibration() {
   }
 
   // The returned scores share storage until the next update. History owners copy them.
-  function update(data, aspect = data?.aspect ?? 1, pose = null) {
+  function update(data, aspect = data?.aspect ?? 1, pose = null, hold = false) {
     const { time, scores } = data ?? {};
     if (!data?.face || (data.count ?? 1) !== 1 || scores?.length !== channels ||
         !Number.isFinite(time) || !scores.every(value => Number.isFinite(value) && value >= 0 && value <= 1)) {
@@ -374,7 +374,7 @@ export function createCalibration() {
       return output;
     }
     if (lastTime !== null && (time <= lastTime || time - lastTime >= 350)) lost();
-    if (!state.ready && !state.capturing && !paused) {
+    if (!hold && !state.ready && !state.capturing && !paused) {
       start();
       state.automatic = true;
     }
@@ -383,7 +383,8 @@ export function createCalibration() {
     const measured = measureCues(data, pose, cues);
     const issue = qualityIssue(data, aspect, pose, measured);
     state.usable = !issue;
-    if (capturing || state.ready) learn(data, aspect, elapsed, issue);
+    if (hold) pause();
+    else if (capturing || state.ready) learn(data, aspect, elapsed, issue);
     // Follow sudden blinks immediately. Damp small changes using elapsed time.
     const fresh = lastTime === null || (capturing && !state.capturing);
     const retention = fresh ? 0 : Math.exp(-elapsed / 100);

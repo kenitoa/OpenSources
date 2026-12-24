@@ -84,7 +84,7 @@ internal sealed class MotionCamera : Form
                 e.Cancel = e.Uri != StartPage;
                 if (!e.Cancel) ResetTuning();
             };
-            browser.PermissionRequested += RequestCamera;
+            browser.PermissionRequested += RequestDevice;
             browser.WebMessageReceived += CameraMessage;
             browser.ProcessFailed += (sender, e) =>
             {
@@ -113,24 +113,31 @@ internal sealed class MotionCamera : Form
         }
     }
 
-    private void RequestCamera(object sender, CoreWebView2PermissionRequestedEventArgs request)
+    private void RequestDevice(object sender, CoreWebView2PermissionRequestedEventArgs request)
     {
         request.State = CoreWebView2PermissionState.Deny;
         request.SavesInProfile = false;
-        if (request.PermissionKind != CoreWebView2PermissionKind.Camera ||
-            !request.Uri.StartsWith("https://" + Host + "/", StringComparison.Ordinal)) return;
+        bool microphone = request.PermissionKind == CoreWebView2PermissionKind.Microphone;
+        if (!microphone && request.PermissionKind != CoreWebView2PermissionKind.Camera) return;
+        if (!request.Uri.StartsWith("https://" + Host + "/", StringComparison.Ordinal)) return;
 
         var pending = request.GetDeferral();
         BeginInvoke(new Action(() =>
         {
             using (pending)
             {
-                var answer = MessageBox.Show(this,
-                    "얼굴을 인식할 수 있도록 카메라 사용을 허용할까요?\n영상은 이 PC에서만 처리돼요.",
-                    Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-                ResetTuning();
-                cameraAllowed = answer == DialogResult.Yes && WindowState != FormWindowState.Minimized;
-                if (cameraAllowed) request.State = CoreWebView2PermissionState.Allow;
+                if (IsDisposed || WindowState == FormWindowState.Minimized) return;
+                string prompt = microphone
+                    ? "입력 음량을 확인하도록 마이크 사용을 허용할까요?\n녹음은 별도로 시작할 수 있어요."
+                    : "얼굴과 움직임을 분석하도록 카메라 사용을 허용할까요?\n영상은 이 PC에서만 처리돼요.";
+                var answer = MessageBox.Show(this, prompt, Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                bool allowed = answer == DialogResult.Yes && WindowState != FormWindowState.Minimized;
+                if (!microphone)
+                {
+                    ResetTuning();
+                    cameraAllowed = allowed;
+                }
+                if (allowed) request.State = CoreWebView2PermissionState.Allow;
             }
         }));
     }

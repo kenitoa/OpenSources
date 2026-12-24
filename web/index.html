@@ -2,10 +2,10 @@
 <html lang="ko">
   <head>
     <meta charset="utf-8">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; object-src 'none'; base-uri 'none'">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; media-src 'self' blob:; object-src 'none'; base-uri 'none'">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#0c131f">
-    <title>Motion Camera · 얼굴 표정 분석</title>
+    <title>Motion Camera · 표정 분석과 발표 연습</title>
     <link rel="icon" href="mark.svg" type="image/svg+xml">
     <link rel="stylesheet" href="style.css">
     <script type="module" src="app.js"></script>
@@ -14,9 +14,13 @@
     <main class="workspace" id="workspace" data-state="idle">
       <header>
         <h1><svg aria-hidden="true"><use href="icons.svg#video"/></svg>Motion Camera</h1>
-        <button class="guide" id="help" aria-haspopup="dialog">
-          <svg aria-hidden="true"><use href="icons.svg#help"/></svg>사용 방법
-        </button>
+        <nav aria-label="설정과 도움말">
+          <button class="guide" id="settings" aria-haspopup="dialog">장치 설정</button>
+          <button class="guide" id="diagnose" aria-haspopup="dialog">진단</button>
+          <button class="guide" id="help" aria-label="사용 방법" aria-haspopup="dialog">
+            <svg aria-hidden="true"><use href="icons.svg#help"/></svg><span>사용 방법</span>
+          </button>
+        </nav>
       </header>
 
       <div class="analysis">
@@ -27,25 +31,61 @@
             <svg aria-hidden="true"><use href="icons.svg#expand"/></svg>
           </button>
           <canvas id="contour" aria-hidden="true"></canvas>
+          <canvas id="movement" aria-hidden="true" hidden></canvas>
+          <div id="overlay-status"></div>
+          <div id="live-mic" hidden>
+            <button data-mic>마이크 끄기</button>
+            <meter min="-60" max="0" value="-60" aria-label="마이크 음량"></meter>
+            <button id="record-indicator" hidden>녹음 정지</button>
+          </div>
           <div class="capture">
-            <label>화면 조명
+            <button id="view-settings" aria-haspopup="dialog">화면 모드</button>
+            <label>조명
               <select id="light">
                 <option value="auto">자동</option>
                 <option value="on">켜기</option>
                 <option value="off">끄기</option>
               </select>
             </label>
-            <span id="stats"></span>
+            <button id="snapshot" aria-haspopup="dialog" disabled>캡처</button>
           </div>
         </section>
 
         <section id="panel" aria-label="얼굴 분석 도구">
           <div id="tools" role="group" aria-label="분석 도구">
-            <button aria-controls="learning" aria-pressed="true">자가 보정</button>
+            <button aria-controls="practice" aria-pressed="true">리허설</button>
+            <button aria-controls="learning" aria-pressed="false">자가 보정</button>
             <button aria-controls="analysis" aria-pressed="false">표정 분석</button>
             <button aria-controls="avatar" aria-pressed="false">아바타</button>
           </div>
-          <section id="learning" class="tool">
+          <section id="practice" class="tool">
+            <div class="readout">
+              <h2>30초 발표 연습</h2>
+              <strong id="time-left">0:30</strong>
+            </div>
+            <p id="practice-hint" role="status">카메라를 켜고 한 문장을 읽어 보세요. 마이크를 켜면 목소리도 함께 확인할 수 있어요.</p>
+            <progress id="practice-progress" max="30000" value="0" aria-label="리허설 진행률"></progress>
+            <div class="mic-row">
+              <div>
+                <strong data-mic-status>마이크 꺼짐</strong>
+                <div class="level-track" aria-hidden="true"><i></i><b></b></div>
+              </div>
+              <button data-mic>마이크 켜기</button>
+            </div>
+            <div class="trends">
+              <div class="legend"><span>입 벌림</span><span>고개 회전</span><span>음량</span></div>
+              <canvas id="live-chart" role="img" aria-label="최근 5초간 입 벌림, 고개 회전 강도와 마이크 음량"></canvas>
+              <div class="axis"><span>5초 전</span><span id="trend-values"></span><span>지금</span></div>
+            </div>
+            <div class="rec-controls">
+              <button class="record" data-rec disabled>녹음 시작</button>
+              <button id="listen" disabled>녹음 복기</button>
+              <button id="last-result" disabled>결과 보기</button>
+            </div>
+            <p id="rec-note" role="status">녹음은 선택 사항이며 최대 60초예요.</p>
+            <button id="rehearse" class="action" disabled>연습 시작</button>
+          </section>
+          <section id="learning" class="tool" hidden>
             <h2 id="learning-title">내 표정에 맞춰 보정하기</h2>
             <p id="learning-hint">카메라를 켜고 정면을 보면 평소 얼굴의 움직임을 자동으로 학습해요.</p>
             <div class="readout"><span id="phase">학습 대기</span><strong id="progress">0%</strong></div>
@@ -122,9 +162,131 @@
         </button>
       </section>
       <footer>
-        <span><svg aria-hidden="true"><use href="icons.svg#lock"/></svg>영상은 이 기기에서만 처리되며 저장되지 않아요</span>
-        <span id="device" role="status"></span>
+        <span><svg aria-hidden="true"><use href="icons.svg#lock"/></svg>이 기기에서 처리해요. 선택한 기록만 파일로 저장해요.</span>
+        <span id="device" role="status"></span><span id="stats"></span>
       </footer>
+
+      <dialog id="devices" class="sheet" aria-labelledby="devices-title">
+        <div class="dialog-header">
+          <h2 id="devices-title">장치 설정</h2>
+          <button data-close>닫기</button>
+        </div>
+        <div class="pair">
+          <label>카메라<select id="camera-device"><option value="">기본 카메라</option></select></label>
+          <label>성능<select id="quality"><option value="normal">기본 · 720p / 30fps</option><option value="eco">절전 · 480p / 15fps</option></select></label>
+        </div>
+        <div class="between">
+          <p id="camera-note">장치를 켜면 선택 가능한 목록이 표시돼요.</p>
+          <button id="apply-camera">카메라 켜기</button>
+        </div>
+        <hr>
+        <label>마이크<select id="mic-device"><option value="">기본 마이크</option></select></label>
+        <div class="mic-row">
+          <div><strong data-mic-status>마이크 꺼짐</strong>
+            <div class="level-track" aria-hidden="true"><i></i><b></b></div>
+          </div>
+          <button data-mic>마이크 테스트</button>
+        </div>
+        <canvas id="wave" width="680" height="100" role="img" aria-label="실시간 마이크 입력 파형"></canvas>
+        <p id="mic-values">마이크 테스트를 켜고 평소 목소리로 말해 보세요.</p>
+        <div class="between">
+          <button data-rec class="record" disabled>녹음 시작</button>
+          <button id="devices-listen" disabled>녹음 복기</button>
+          <button id="probe">활성 마이크 찾기</button>
+        </div>
+        <p id="devices-record-note"></p>
+        <p id="probe-result" role="status"></p>
+        <details id="profile">
+          <summary>말소리 감도 보정</summary>
+          <p>주변 소리와 말소리를 각 3초씩 두 차례 측정해 감도를 검증해요.</p>
+          <div class="pair">
+            <button id="quiet">주변 소리 측정</button><button id="voice">말소리 측정</button>
+          </div>
+          <progress id="mic-progress" max="1" value="0" aria-label="감도 측정 진행률"></progress>
+          <p id="mic-profile" role="status"></p>
+          <div class="between">
+            <label class="check"><input type="checkbox" id="mic-save">이 마이크의 감도 저장</label>
+            <button id="mic-reset">초기화</button>
+          </div>
+        </details>
+        <p id="devices-error" role="status"></p>
+      </dialog>
+
+      <dialog id="display-settings" class="sheet" aria-labelledby="display-title">
+        <div class="dialog-header"><h2 id="display-title">화면 모드</h2><button data-close>닫기</button></div>
+        <label>미리보기
+          <select id="mode">
+            <option value="off">윤곽 · 아바타</option>
+            <option value="camera">카메라 화면</option>
+            <option value="motion">움직임 보기</option>
+            <option value="pose">전신 자세 · 실험</option>
+            <option value="object">사물 감지 · 실험</option>
+          </select>
+        </label>
+        <label id="sensitivity-label" hidden>움직임 감도 <output id="sensitivity-value">50</output>
+          <input type="range" id="sensitivity" min="1" max="100" value="50">
+        </label>
+        <div id="model-picker" hidden>
+          <label class="check"><input type="checkbox" id="accelerate">GPU 가속 시도</label>
+          <label><span id="model-type"></span><input type="file" id="model-file"></label>
+          <p>기본 모델을 설치했으면 자동으로 불러와요. 직접 고른 파일은 앱을 닫을 때까지 사용해요.</p>
+        </div>
+        <p id="mode-status" role="status"></p>
+      </dialog>
+
+      <dialog id="capture-options" class="sheet" aria-labelledby="snapshot-title">
+        <div class="dialog-header"><h2 id="snapshot-title">화면 저장</h2><button data-close>닫기</button></div>
+        <p>지금 카메라에 보이는 장면을 좌우가 반전된 PNG로 저장해요.</p>
+        <div class="pair"><button id="save-camera">카메라 원본</button><button id="save-overlay">분석 포함</button></div>
+        <p id="capture-note" role="status"></p>
+      </dialog>
+
+      <dialog id="playback" class="sheet" aria-labelledby="playback-title">
+        <div class="dialog-header"><h2 id="playback-title">녹음 복기</h2><button data-close>닫기</button></div>
+        <p id="take-info"></p>
+        <div class="between"><strong>원본</strong><button id="save-raw">원본 WAV 저장</button></div>
+        <audio id="original" aria-label="원본 녹음" controls preload="metadata"></audio>
+        <div class="pair">
+          <select id="preset" aria-label="보정 강도"><option value="gentle">약하게</option><option value="normal">표준</option></select>
+          <button id="filter">보정하기</button>
+        </div>
+        <p id="filter-note" role="status"></p>
+        <div id="filtered" hidden>
+          <div class="between"><strong>보정본</strong><button id="save-filtered">보정 WAV 저장</button></div>
+          <audio id="processed" aria-label="보정한 녹음" controls preload="metadata"></audio>
+        </div>
+        <button id="clear-take">녹음 지우기</button>
+      </dialog>
+
+      <dialog id="review" class="sheet" aria-labelledby="review-heading">
+        <div class="dialog-header"><h2 id="review-heading">리허설 결과</h2><button data-close>닫기</button></div>
+        <p id="advice"></p>
+        <div class="trends">
+          <div class="legend"><span>입 벌림</span><span>고개 회전</span><span>음량</span></div>
+          <canvas id="result-chart" role="img" aria-label="리허설 전체 구간의 입 벌림, 고개 회전 강도와 음량"></canvas>
+          <input type="range" id="inspect" min="0" step="1" value="0" aria-label="리허설 측정 시점 선택">
+          <div class="axis"><span>0초</span><span id="duration"></span></div>
+          <p id="at-time"></p>
+        </div>
+        <table aria-label="회차별 결과"><thead><tr><th>측정 항목</th><th>이번</th><th>직전</th></tr></thead><tbody id="results"></tbody></table>
+        <p>그래프가 비어 있는 구간은 측정값이 없어요. 고개 회전은 좌우 25°를 넘어 0.7초 이상 지속된 시간을 합산해요.</p>
+        <details><summary>개발자용 측정값</summary>
+          <p id="sync"></p>
+          <button id="export-log">시계열 JSONL 저장</button>
+        </details>
+        <div class="pair"><button id="export-summary">요약 JSON 저장</button><button id="retry" class="action">다시 연습</button></div>
+        <button id="clear-results">결과 지우기</button>
+      </dialog>
+
+      <dialog id="diagnostics" class="sheet" aria-labelledby="diagnostics-title">
+        <div class="dialog-header"><h2 id="diagnostics-title">장치 진단</h2><button data-close>닫기</button></div>
+        <dl id="health"></dl>
+        <div class="between"><button id="test-start">30초 동시 점검</button><button id="export-test" disabled>점검 결과 저장</button></div>
+        <p id="test-note" role="status">카메라와 마이크를 켜고 점검하면 두 입력의 지연과 누락을 확인해요.</p>
+        <hr>
+        <label>리허설 기록 불러오기<input type="file" accept=".jsonl" id="import-log"></label>
+        <p id="import-note" role="status">시계열 JSONL 파일을 선택하세요. 이전 버전은 첫 마이크 세션에서 최대 30초를 읽어요.</p>
+      </dialog>
 
       <dialog id="mood" aria-labelledby="mood-title">
         <div class="dialog-header">
@@ -154,13 +316,16 @@
             </button>
           </div>
           <ol>
+            <li><strong>장치 설정</strong>카메라를 선택하거나 마이크만 테스트하세요. 음량이 작으면 입력 장치와 음소거를 확인하세요.</li>
             <li><strong>카메라를 켜세요</strong>권한을 허용하고 한 사람의 얼굴 전체가 화면 중앙에 오게 해 주세요. 윤곽은 거울처럼 움직여요.</li>
             <li><strong>빛이 부족하면 화면 조명을 켜세요</strong>자동 모드는 어두울 때 화면을 밝히고 세션 동안 유지해요. 얼굴이 보이지 않으면 화면에 가까이 오거나 조명을 더해 주세요.</li>
             <li><strong>자가 보정</strong>정면에서 편하게 무표정을 유지하세요. 학습 후에도 얼굴이 안정적일 때 기준값을 조금씩 조정해요. 저장을 선택하면 다음 실행에도 같은 기준값을 사용해요.</li>
             <li><strong>표정 분석</strong>본인 기준 좌우 동작과 최근 5초의 강도를 확인하세요. 눈 감기와 입꼬리 올리기의 짧은 눈금은 최근 0.25초의 최고 강도예요. ‘내 상태 학습’에서 직접 기록한 상태와 비교할 수 있어요.</li>
             <li><strong>아바타</strong>한쪽 눈을 감거나 입꼬리를 올려 보세요. 캐릭터가 거울처럼 따라 해요. 캐릭터 표시를 끄면 얼굴 윤곽에서 선택한 특징점의 위치를 확인할 수 있어요.</li>
+            <li><strong>리허설</strong>연습 시작을 누르고 한 문장을 읽어 보세요. 입 벌림과 고개 회전, 음량을 30초 동안 비교해요. 녹음은 별도 버튼으로 시작하고, 녹음 복기에서 원본과 보정본을 들어 보세요.</li>
+            <li><strong>화면 모드와 캡처</strong>움직임 보기에서 영역과 이동 방향을 확인하세요. 캡처에서 카메라 화면 한 장 또는 분석이 포함된 화면을 저장할 수 있어요.</li>
           </ol>
-          <p>창을 최소화하거나 다른 탭으로 이동하면 카메라가 꺼져요.</p>
+          <p>최소화하거나 탭을 벗어나면 카메라와 마이크가 꺼져요. 앱을 닫기 전에 필요한 녹음과 결과를 파일로 저장하세요.</p>
           <button class="action">확인</button>
         </form>
       </dialog>

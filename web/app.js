@@ -1,6 +1,7 @@
 import { openCamera } from './camera.js';
 import { createContour } from './contour.js';
-import { createAnalysis } from './analysis.js';
+import { createAnalysis, getAvatarFrame } from './analysis.js';
+import { createStudio } from './studio.js';
 
 const byId = (id) => document.getElementById(id);
 const workspace = byId('workspace');
@@ -19,6 +20,10 @@ let session;
 let streaming = false;
 let dark = false;
 let autoLight = false;
+const studio = createStudio(video, () => {
+  if (session) stop('switch');
+  start();
+}, analysis.setRehearsing);
 
 const errors = {
   NotAllowedError: ['카메라 권한이 필요해요', desktop
@@ -66,6 +71,7 @@ function idleInstructions() {
 
 function stop(reason) {
   session?.stop();
+  studio.stop(reason);
   session = null;
   streaming = dark = autoLight = false;
   illuminate();
@@ -82,7 +88,8 @@ function stop(reason) {
   else idleInstructions();
 }
 
-function loading() {
+function loading(track) {
+  studio.loading(track);
   streaming = true;
   illuminate();
   state('waiting', '준비 중');
@@ -111,8 +118,12 @@ function lost(reason) {
 
 function sample(data) {
   analysis.update(data);
+  const guidance = studio.face(data, getAvatarFrame()?.pose);
   const { capturing, ready, reason } = analysis.calibration;
-  if (capturing) instructions('무표정을 잠시 유지해 주세요', reason || '움직임이 안정되면 내 표정의 기준값을 학습해요.');
+  if (studio.running) instructions('발표 연습 중', guidance || '카메라를 바라보며 편안하게 말해 보세요.');
+  else if (capturing) instructions('무표정을 잠시 유지해 주세요', reason || '움직임이 안정되면 내 표정의 기준값을 학습해요.');
+  else if (guidance) instructions('화면 구도를 맞춰 보세요', guidance);
+  else if (!byId('practice').hidden) instructions('얼굴을 잘 따라가고 있어요', '리허설에서 입 움직임과 마이크 음량을 비교해 보세요.');
   else instructions('눈을 깜빡이거나 웃어 보세요', ready
     ? '표정 분석에서 동작을 확인하거나 아바타에 표정을 입혀 보세요.'
     : '자가 보정에서 내 표정의 기준값을 학습할 수 있어요.');
@@ -132,7 +143,11 @@ function start() {
     ? '카메라 사용 요청에서 ‘예’를 선택해 주세요.'
     : '브라우저의 카메라 권한 요청에서 허용을 선택해 주세요.');
   session = openCamera(video, {
-    loading, lost, sample, pause: analysis.pause,
+    loading, lost, sample, ready: studio.ready, frame: studio.frame, result: studio.result,
+    pause(missed) {
+      analysis.pause(missed);
+      studio.missing();
+    },
     light(value) {
       dark = value;
       illuminate();
@@ -141,8 +156,8 @@ function start() {
       if (workspace.dataset.state !== 'live') return;
       byId('stats').textContent = (enhanced ? '저조도 보정 · ' : '') + '분석 ' + fps + ' fps';
     },
-    error: (code) => stop(errors[code] ? code : 'NotReadableError'),
-  });
+    error: (code) => stop(code === 'OverconstrainedError' ? 'NotFoundError' : errors[code] ? code : 'NotReadableError'),
+  }, studio.options);
 }
 
 action.addEventListener('click', () => session ? stop() : start());
@@ -153,11 +168,11 @@ light.addEventListener('change', () => {
 });
 byId('help').addEventListener('click', () => guide.showModal());
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden && session) stop('hidden');
+  if (document.hidden) stop('hidden');
 });
 window.addEventListener('pagehide', () => stop('hidden'));
 desktop?.addEventListener('message', ({ data }) => {
-  if (data === 'minimized' && session) stop('hidden');
+  if (data === 'minimized') stop('hidden');
   if (typeof data === 'string' && data.startsWith('native:')) byId('device').textContent = data.slice(7);
 });
 

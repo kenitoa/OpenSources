@@ -72,6 +72,26 @@ test('a missing or collapsed transform cannot become a neutral profile', () => {
   assert.equal(calibration.state.usable, false);
 });
 
+test('a rehearsal keeps the current baseline stable until automatic learning resumes', () => {
+  const tracker = createPoseTracker();
+  const calibration = createCalibration();
+  const data = frame();
+  for (let i = 0; i < 42; i++) {
+    data.time += 80;
+    calibration.update(data, 1, tracker.update(data), true);
+  }
+  assert.equal(calibration.state.capturing, false);
+  assert.equal(calibration.state.ready, false);
+  for (let i = 0; i < 42; i++) {
+    data.time += 80;
+    calibration.update(data, 1, tracker.update(data));
+  }
+  assert.equal(calibration.state.ready, true);
+  data.time += 80;
+  calibration.update(data, 1, tracker.update(data), true);
+  assert.equal(calibration.state.adapting, false);
+});
+
 test('a brief invalid observation pauses calibration without discarding valid measurements', () => {
   const tracker = createPoseTracker();
   const calibration = createCalibration();

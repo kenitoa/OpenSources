@@ -1,0 +1,10 @@
+/web/models/pose_landmarker_lite.task
+/web/models/efficientdet_lite0.tflite
+/data/
+/node_modules/
+/.vercel/
+*.wav
+*.jsonl
+motion-camera-*.json
+motion-summary-*.json
+motion-camera-*.png

@@ -5,6 +5,8 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js",
+    "models": "node scripts/models.js",
+    "doctor": "node scripts/doctor.js",
     "test": "node --test"
   }
 }

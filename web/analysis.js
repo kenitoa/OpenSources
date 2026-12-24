@@ -33,6 +33,7 @@ export function createAnalysis(contour) {
   const coordinates = byId('coordinates').querySelectorAll('strong');
   const angles = byId('angles').querySelectorAll('strong');
   let tracking = false;
+  let rehearsing = false;
   let canRecord = false;
   let lastRender = -Infinity;
 
@@ -41,7 +42,11 @@ export function createAnalysis(contour) {
     let title = '내 표정에 맞춰 보정하기';
     let hint = '카메라를 켜고 정면을 보면 평소 얼굴의 움직임을 자동으로 학습해요.';
     let phase = '학습 대기';
-    if (capturing) {
+    if (rehearsing) {
+      title = '발표 연습 중';
+      hint = '연습이 끝나면 기준값을 다시 조정할 수 있어요.';
+      phase = ready ? '기존 보정값 적용 중' : '자동 학습 일시 중단';
+    } else if (capturing) {
       title = '무표정을 유지해 주세요';
       hint = reason || '정면에서 편하게 눈을 뜨고 입을 가볍게 다물어 주세요.';
       phase = automatic ? '자동 학습 중' : '직접 보정 중';
@@ -64,9 +69,9 @@ export function createAnalysis(contour) {
     text(byId('after'), ready ? reference.after.toFixed(2) + '%' : '—');
     text(byId('storage-error'), reference.storageError);
     byId('remember').checked = remember;
-    byId('calibrate').disabled = !tracking && !capturing;
+    byId('calibrate').disabled = rehearsing || (!tracking && !capturing);
     text(byId('calibrate'), capturing && !automatic ? '보정 취소' : '직접 보정');
-    byId('reset').disabled = !(ready || automatic || remember || reference.storageError);
+    byId('reset').disabled = rehearsing || !(ready || automatic || remember || reference.storageError);
     text(byId('reset'), automatic ? '학습 중지' : '초기화');
   }
 
@@ -190,7 +195,7 @@ export function createAnalysis(contour) {
     tracking = true;
     const wasCapturing = reference.capturing;
     const pose = tracker.update(data);
-    data.scores = calibration.update(data, data.aspect, pose);
+    data.scores = calibration.update(data, data.aspect, pose, rehearsing);
     if (wasCapturing && !reference.capturing && reference.ready) {
       expressions.clear();
       patterns.reset();
@@ -244,6 +249,16 @@ export function createAnalysis(contour) {
     lost();
   }
 
+  function setRehearsing(value) {
+    rehearsing = value;
+    if (value) {
+      calibration.pause();
+      canRecord = false;
+    }
+    byId('report').disabled = value;
+    display();
+  }
+
   display();
-  return { calibration: reference, update, pause, lost, stop };
+  return { calibration: reference, update, pause, lost, stop, setRehearsing };
 }
