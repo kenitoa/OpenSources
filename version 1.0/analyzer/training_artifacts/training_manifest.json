@@ -1,0 +1,108 @@
+{
+  "type": "camera_audio_training_manifest",
+  "schema": "training_pipeline_v1",
+  "status": "ready",
+  "generated_at": "2026-06-30T13:33:04.126141+00:00",
+  "artifact_version": {
+    "artifact_run_id": "train-ac712722",
+    "generated_at": "2026-06-30T13:33:04.126141+00:00",
+    "source_manifest_path": "C:\\Users\\abc20\\Desktop\\camera interface\\analyzer\\training_artifacts\\training_manifest.json",
+    "runtime_reload_contract": "detectors reload by artifact_run_id and generated_at"
+  },
+  "source": {
+    "track_data_dir": "C:\\Users\\abc20\\Desktop\\camera interface\\data\\camera-audio-pairs.jsonl",
+    "audio_data_dir": "C:\\Users\\abc20\\Desktop\\camera interface\\data\\camera-audio-pairs.jsonl",
+    "motion_record_count": 2626,
+    "audio_record_count": 2753,
+    "paired_sample_count": 2626,
+    "paired_data_path": "C:\\Users\\abc20\\Desktop\\camera interface\\data\\trainingData\\camera-audio-training-pairs.jsonl",
+    "max_sync_ms": 500.0
+  },
+  "sync_validation": {
+    "motion": {
+      "total": 2626,
+      "eligible": 2626,
+      "invalid": 0,
+      "missing_timestamp": 0,
+      "missing_session_id": 0,
+      "requires_timestamp_monotonic_ns": true,
+      "requires_session_id": true
+    },
+    "audio": {
+      "total": 2753,
+      "eligible": 2753,
+      "invalid": 0,
+      "missing_timestamp": 0,
+      "missing_session_id": 0,
+      "requires_timestamp_monotonic_ns": true,
+      "requires_session_id": true
+    },
+    "paired_sample_count": 2626
+  },
+  "audio_interpretation": {
+    "total_audio_vectors": 2753,
+    "confirmed_speech_vectors": 1,
+    "overlay_observation_vectors": 2752,
+    "overlay_observations_are_not_confirmed_speech": true
+  },
+  "pair_quality": {
+    "audio_reuse": {
+      "paired_sample_count": 2626,
+      "unique_audio_record_count": 879,
+      "reused_audio_record_count": 740,
+      "audio_reuse_pair_count": 1747,
+      "max_audio_record_reuse": 8,
+      "audio_reuse_rate": 0.66527,
+      "track_to_unique_audio_ratio": 2.987486,
+      "status": "reused_audio_records_observed"
+    },
+    "nearest_audio_pairing_can_reuse_chunks": true
+  },
+  "models": {
+    "motion": "C:\\Users\\abc20\\Desktop\\camera interface\\Camera\\motion detector\\motion_model_weights.json",
+    "audio": "C:\\Users\\abc20\\Desktop\\camera interface\\Audio\\audio detector\\audio_model_weights.json",
+    "sync": "C:\\Users\\abc20\\Desktop\\camera interface\\analyzer\\training_artifacts\\sync_model_weights.json"
+  },
+  "task_packages": {
+    "runtime_task": "C:\\Users\\abc20\\Desktop\\camera interface\\data\\runtimeTasks\\camera-audio-detector-20260630133304.task",
+    "latest_runtime_task": "C:\\Users\\abc20\\Desktop\\camera interface\\data\\runtimeTasks\\camera-audio-detector-latest.task"
+  },
+  "runtime_artifacts": {
+    "motion_model": "C:\\Users\\abc20\\Desktop\\camera interface\\Camera\\motion detector\\motion_model_weights.json",
+    "audio_model": "C:\\Users\\abc20\\Desktop\\camera interface\\Audio\\audio detector\\audio_model_weights.json",
+    "sync_model": "C:\\Users\\abc20\\Desktop\\camera interface\\analyzer\\training_artifacts\\sync_model_weights.json",
+    "training_manifest": "C:\\Users\\abc20\\Desktop\\camera interface\\analyzer\\training_artifacts\\training_manifest.json",
+    "paired_training_data": "C:\\Users\\abc20\\Desktop\\camera interface\\data\\trainingData\\camera-audio-training-pairs.jsonl",
+    "runtime_task_dir": "C:\\Users\\abc20\\Desktop\\camera interface\\data\\runtimeTasks"
+  },
+  "runtime_artifact_priority": {
+    "priority": [
+      "data/runtimeTasks/camera-audio-detector-latest.task",
+      "detector-specific JSON weight files",
+      "detector profile recommendations",
+      "built-in signal/shape baselines"
+    ],
+    "runtime_task_role": "preferred_detector_weight_package",
+    "json_weight_role": "compatibility_fallback",
+    "profile_role": "threshold_and_budget_recommendations",
+    "baseline_role": "safe_default_when_no_artifact_exists"
+  },
+  "model_interpretation_contract": {
+    "role": "bounded_confidence_adjustment",
+    "model_family": "stdlib_json_logistic_weights",
+    "not_neural_network": true,
+    "not_final_person_or_object_recognition": true,
+    "not_stt": true,
+    "not_semantic_or_emotion_analysis": true,
+    "uses_int8_quantized_weight_copy": true,
+    "motion_baseline": "motion_v1_shape",
+    "audio_baseline": "rms_peak_zcr_frame_evidence",
+    "sync_baseline": "nearest_monotonic_timestamp_pairing"
+  },
+  "optimization": {
+    "sync_first_sampling": true,
+    "session_level_validation_split": true,
+    "int8_quantized_weight_copy": true,
+    "runtime_dependency": "stdlib_json_only"
+  }
+}

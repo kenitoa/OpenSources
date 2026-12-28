@@ -1,0 +1,109 @@
+{
+  "type": "detector_weight_model",
+  "schema": "detector_weight_model_v1",
+  "status": "single_class",
+  "generated_at": "2026-06-30T13:33:04.126141+00:00",
+  "features": [
+    "offset_ms_norm",
+    "motion_ratio",
+    "audio_rms",
+    "audio_peak",
+    "motion_confidence",
+    "audio_speech_flag"
+  ],
+  "normalization": {
+    "mean": [
+      0.079927619,
+      0.0514385747,
+      0.0003397523,
+      0.0011091685,
+      0.6518002038,
+      0.0
+    ],
+    "scale": [
+      0.0615155458,
+      0.0770918146,
+      0.0003541531,
+      0.0016547697,
+      0.2022248536,
+      1.0
+    ]
+  },
+  "model": {
+    "kind": "logistic_regression_sgd",
+    "weights": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "bias": 6.9067547786,
+    "threshold": 0.5,
+    "quantized_int8_weights": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "quantized_weight_scale": 1.0
+  },
+  "training": {
+    "sample_count": 2626,
+    "train_count": 2100,
+    "validation_count": 526,
+    "positive_count": 2100,
+    "negative_count": 0,
+    "epochs": 140,
+    "learning_rate": 0.08,
+    "l2": 0.001,
+    "split": "session_hash_mod_5_validation"
+  },
+  "metrics": {
+    "train": {
+      "count": 2100,
+      "accuracy": 1.0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "loss": 0.001001
+    },
+    "validation": {
+      "count": 526,
+      "accuracy": 1.0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "loss": 0.001001
+    }
+  },
+  "optimization": {
+    "feature_count": 6,
+    "uses_standardization": true,
+    "stores_int8_quantized_weights": true,
+    "runtime": "pure_python_json_weight_model"
+  },
+  "target": {
+    "detector": "camera_audio_sync",
+    "label": "within_target_window"
+  },
+  "artifact_version": {
+    "artifact_run_id": "train-ac712722",
+    "generated_at": "2026-06-30T13:33:04.126141+00:00",
+    "source_manifest_path": "C:\\Users\\abc20\\Desktop\\camera interface\\analyzer\\training_artifacts\\training_manifest.json",
+    "runtime_reload_contract": "detectors reload by artifact_run_id and generated_at"
+  },
+  "interpretation_contract": {
+    "role": "bounded_confidence_adjustment",
+    "model_family": "stdlib_json_logistic_weights",
+    "not_neural_network": true,
+    "not_final_person_or_object_recognition": true,
+    "not_stt": true,
+    "not_semantic_or_emotion_analysis": true,
+    "uses_int8_quantized_weight_copy": true,
+    "motion_baseline": "motion_v1_shape",
+    "audio_baseline": "rms_peak_zcr_frame_evidence",
+    "sync_baseline": "nearest_monotonic_timestamp_pairing"
+  }
+}

@@ -1,0 +1,124 @@
+{
+  "type": "detector_weight_model",
+  "schema": "detector_weight_model_v1",
+  "status": "ready",
+  "generated_at": "2026-06-30T13:33:04.074142+00:00",
+  "features": [
+    "motion_ratio",
+    "changed_pixels_norm",
+    "aspect_ratio",
+    "height_ratio",
+    "width_ratio",
+    "area_ratio",
+    "object_confidence",
+    "speed_norm",
+    "person_evidence_rate"
+  ],
+  "normalization": {
+    "mean": [
+      0.0514385747,
+      0.0514385747,
+      1.1678224852,
+      0.3870925833,
+      0.203858631,
+      0.115523917,
+      0.6518002038,
+      0.0950788695,
+      0.487015869
+    ],
+    "scale": [
+      0.0770918146,
+      0.0770918146,
+      0.8690020475,
+      0.2918130736,
+      0.1619731797,
+      0.16647996,
+      0.2022248536,
+      0.1311999545,
+      0.4135962098
+    ]
+  },
+  "model": {
+    "kind": "logistic_regression_sgd",
+    "weights": [
+      -0.4727621907,
+      -0.4727621334,
+      -0.8609933512,
+      -0.6539464368,
+      0.8828083747,
+      0.1448300761,
+      0.4259006159,
+      0.5952341003,
+      5.2236383582
+    ],
+    "bias": 3.272791339,
+    "threshold": 0.5,
+    "quantized_int8_weights": [
+      -11,
+      -11,
+      -21,
+      -16,
+      21,
+      4,
+      10,
+      14,
+      127
+    ],
+    "quantized_weight_scale": 0.041131010695
+  },
+  "training": {
+    "sample_count": 2626,
+    "train_count": 2100,
+    "validation_count": 526,
+    "positive_count": 1293,
+    "negative_count": 807,
+    "epochs": 140,
+    "learning_rate": 0.08,
+    "l2": 0.001,
+    "split": "session_hash_mod_5_validation"
+  },
+  "metrics": {
+    "train": {
+      "count": 2100,
+      "accuracy": 0.949048,
+      "precision": 0.951982,
+      "recall": 0.965971,
+      "loss": 0.135113
+    },
+    "validation": {
+      "count": 526,
+      "accuracy": 0.952471,
+      "precision": 0.943284,
+      "recall": 0.981366,
+      "loss": 0.143057
+    }
+  },
+  "optimization": {
+    "feature_count": 9,
+    "uses_standardization": true,
+    "stores_int8_quantized_weights": true,
+    "runtime": "pure_python_json_weight_model"
+  },
+  "target": {
+    "detector": "motion",
+    "label": "person"
+  },
+  "artifact_version": {
+    "artifact_run_id": "train-ac712722",
+    "generated_at": "2026-06-30T13:33:04.126141+00:00",
+    "source_manifest_path": "C:\\Users\\abc20\\Desktop\\camera interface\\analyzer\\training_artifacts\\training_manifest.json",
+    "runtime_reload_contract": "detectors reload by artifact_run_id and generated_at"
+  },
+  "interpretation_contract": {
+    "role": "bounded_confidence_adjustment",
+    "model_family": "stdlib_json_logistic_weights",
+    "not_neural_network": true,
+    "not_final_person_or_object_recognition": true,
+    "not_stt": true,
+    "not_semantic_or_emotion_analysis": true,
+    "uses_int8_quantized_weight_copy": true,
+    "motion_baseline": "motion_v1_shape",
+    "audio_baseline": "rms_peak_zcr_frame_evidence",
+    "sync_baseline": "nearest_monotonic_timestamp_pairing"
+  }
+}
