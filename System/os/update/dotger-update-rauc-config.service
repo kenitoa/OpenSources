@@ -1,0 +1,15 @@
+[Unit]
+Description=Bind RAUC slots to this installation and pinned release certificate
+Requires=dotger-mount-state.service os\x2dstate.mount
+After=dotger-mount-state.service os\x2dstate.mount
+Before=rauc.service
+ConditionPathExists=/etc/dotger/updater.json
+
+[Service]
+Type=oneshot
+RuntimeDirectory=dotger-update-rauc
+RuntimeDirectoryMode=0700
+ExecStart=/opt/dotger-updater/bin/python /usr/local/lib/dotger/scripts/os-image/update_rpc.py configure-rauc
+RemainAfterExit=yes
+UMask=0077
+NoNewPrivileges=yes

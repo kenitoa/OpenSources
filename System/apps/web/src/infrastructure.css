@@ -1,0 +1,218 @@
+.inventory-panel,
+.catalog-entry {
+  padding: 22px;
+  min-width: 0;
+}
+.inventory-head,
+.inventory-filter,
+.inventory-pagination,
+.inventory-pagination > div,
+.catalog-toolbar,
+.catalog-toolbar > div,
+.inventory-head h2 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.inventory-head,
+.inventory-pagination,
+.catalog-toolbar {
+  justify-content: space-between;
+  gap: 16px;
+}
+.inventory-head h2,
+.catalog-entry h2 {
+  font-size: 16px;
+  margin: 0;
+  color: var(--text);
+}
+.inventory-head h2 svg,
+.catalog-entry code {
+  color: var(--accent);
+}
+.inventory-caption,
+.catalog-entry p,
+.inventory-pagination,
+.inventory-list small {
+  font-size: 13px;
+  color: #a9b9b1;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+.inventory-caption {
+  margin: 14px 0 22px;
+}
+.inventory-pagination {
+  margin-top: 18px;
+}
+.inventory-filter .search-field {
+  flex: 1;
+  min-width: 145px;
+}
+.inventory-filter .search-field input {
+  font-size: 12px;
+  width: 100%;
+}
+.inventory-metrics,
+.catalog-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0;
+}
+.inventory-metrics > div {
+  padding: 22px;
+  min-width: 0;
+}
+.inventory-metrics > div + div {
+  border-left: 1px solid var(--line);
+}
+.inventory-metrics dt,
+.catalog-entry dt {
+  color: #a9b9b1;
+  font-size: 12px;
+}
+.inventory-metrics dd {
+  margin: 10px 0 0;
+  font-size: clamp(18px, 2vw, 26px);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--text);
+}
+.inventory-metrics > div:last-child dd {
+  color: var(--accent);
+}
+.inventory-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.inventory-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(110px, 18%) 122px;
+  align-items: center;
+  justify-items: start;
+  gap: 14px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.inventory-list li:first-child {
+  border-top: 1px solid var(--line);
+}
+.inventory-list li > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  min-width: 0;
+}
+.inventory-list strong,
+.inventory-list code,
+.catalog-entry code {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.inventory-list strong {
+  font-weight: 500;
+}
+.inventory-list code {
+  color: var(--accent);
+}
+.inventory-ports li {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) 118px 125px;
+}
+.inventory-ports .button {
+  white-space: normal;
+}
+.catalog-toolbar {
+  margin-bottom: 20px;
+}
+.catalog-toolbar button[aria-pressed="true"] {
+  background: var(--accent-dark);
+  color: var(--accent);
+  border-color: #507761;
+}
+.catalog-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 268px), 1fr));
+  gap: 16px;
+}
+.catalog-entry {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.catalog-symbol {
+  background: var(--accent-dark);
+  color: var(--accent);
+  padding: 12px;
+  border-radius: 12px;
+  margin-bottom: 18px;
+  display: flex;
+}
+.catalog-entry code {
+  font-size: 11px;
+  margin-top: 8px;
+}
+.catalog-entry p {
+  margin: 16px 0 24px;
+}
+.catalog-entry dl {
+  width: 100%;
+  margin: auto 0 0;
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+}
+.catalog-entry dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 8px 0;
+}
+.catalog-entry dd {
+  margin: 0;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.catalog-entry button {
+  width: 100%;
+}
+@media (max-width: 1150px) {
+  .inventory-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .inventory-metrics > div:nth-child(3) {
+    border: 0;
+  }
+  .inventory-ports li {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 650px) {
+  .inventory-panel,
+  .inventory-metrics > div {
+    padding: 14px;
+  }
+  .inventory-list li {
+    grid-template-columns: 1fr auto;
+    gap: 8px;
+  }
+  .inventory-list li > strong,
+  .inventory-ports li > div {
+    grid-column: 1/-1;
+  }
+  .inventory-ports li {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .inventory-filter {
+    width: 100%;
+  }
+  .inventory-metrics dd {
+    font-size: 16px;
+  }
+  .inventory-metrics dt {
+    font-size: 11px;
+  }
+}

@@ -1,0 +1,3 @@
+// Runtime appliance does not build Debian source packages or use translated indexes.
+Acquire::Languages "none";
+Acquire::IndexTargets::deb-src::Sources::DefaultEnabled "false";

@@ -1,0 +1,19 @@
+[Unit]
+Description=Initialize stable root-owned runtime admission lock
+Before=dotger-hostd.service dotger-control.service dotger-worker.service dotger-fleet.service dotger-agent.service
+After=local-fs.target dotger-mount-state.service data.mount
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+ExecStart=/usr/bin/python3 /usr/local/libexec/dotger-maintenance init --directory /run/dotger-maintenance
+RemainAfterExit=yes
+UMask=0022
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/run
+
+[Install]
+WantedBy=multi-user.target

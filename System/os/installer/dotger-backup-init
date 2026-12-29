@@ -1,0 +1,368 @@
+#!/usr/bin/python3
+"""Provision one private local management backup repository, without enabling a policy."""
+from __future__ import annotations
+import fcntl
+import errno
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import subprocess
+import sys
+import uuid
+
+UID = 991
+CLI = "/usr/local/bin/dotger-backup"
+MARKER = ".dotger-backup-repository.json"
+STAGES = ("planned", "key-creating", "key-ready", "repo-creating", "repo-ready",
+          "config-creating", "registry-creating", "complete")
+ATTENTION_REASONS = frozenset((
+    "BACKUP_CLI_FAILED", "BACKUP_INIT_NEEDS_ATTENTION", "BOUNDED_FILE_REQUIRED",
+    "CONFIGURATION_READBACK_FAILED", "DUPLICATE_JSON", "EXISTING_CONFIGURATION_CHANGED",
+    "EXISTING_CONFIGURATION_MISSING", "EXISTING_KEY_CHANGED", "EXISTING_KEY_MISSING",
+    "FILE_CHANGED", "FIXED_PATH_REQUIRED", "INVALID_INVOCATION", "JOURNAL_STEP_INVARIANT", "MALFORMED_JOURNAL_PRESERVED",
+    "NONFINITE_JSON", "OPERATOR_REVIEW_REQUIRED", "PARTIAL_KEY_PRESERVED", "PARTIAL_REPOSITORY_PRESERVED",
+    "PRIVATE_DIRECTORY_REQUIRED", "PRIVATE_REGULAR_FILE_REQUIRED", "REPOSITORY_ID_CHANGED",
+    "STARTUP_GATE_DENIED", "TRUSTED_BACKUP_EXECUTABLE_REQUIRED", "UNKNOWN_INITIAL_REPOSITORY_ENTRY",
+    "UNKNOWN_KEY_DIRECTORY_ENTRY", "UNTRACKED_CONFIGURATION_PRESERVED", "UNTRACKED_EXISTING_STATE_PRESERVED",
+    "UNTRACKED_KEY_PRESERVED", "UNTRACKED_REPOSITORY_PRESERVED", "UNTRUSTED_OWNER",
+    "UNTRUSTED_PARENT", "UNTRUSTED_PATH",
+))
+OS_REASONS = frozenset("OS_ERROR_" + name for name in errno.errorcode.values())
+PUBLIC_REASONS = ATTENTION_REASONS | OS_REASONS | frozenset((
+    "OS_ERROR_UNKNOWN", "SUBPROCESS_TIMEOUT", "SUBPROCESS_ERROR", "ARTIFACT_INVALID",
+    "INVALID_INVOCATION", "INTERRUPTED", "EXIT_REQUESTED", "INTERNAL_ERROR",
+))
+
+
+class Attention(ValueError):
+    pass
+
+
+def public_reason(error):
+    """Only closed symbols; never format an exception, argv or child output."""
+    if isinstance(error, Attention):
+        reason = getattr(error, "diagnostic_reason", None)
+        if isinstance(reason, str) and reason in PUBLIC_REASONS:
+            return reason
+        code = error.args[0] if len(error.args) == 1 else None
+        return code if isinstance(code, str) and code in ATTENTION_REASONS else "ARTIFACT_INVALID"
+    if isinstance(error, OSError):
+        symbol = errno.errorcode.get(error.errno) if type(error.errno) is int else None
+        return "OS_ERROR_" + symbol if symbol is not None else "OS_ERROR_UNKNOWN"
+    if isinstance(error, subprocess.TimeoutExpired):
+        return "SUBPROCESS_TIMEOUT"
+    if isinstance(error, subprocess.SubprocessError):
+        return "SUBPROCESS_ERROR"
+    if isinstance(error, (ValueError, TypeError)):
+        return "ARTIFACT_INVALID"
+    if isinstance(error, KeyboardInterrupt):
+        return "INTERRUPTED"
+    if isinstance(error, SystemExit):
+        return "EXIT_REQUESTED"
+    return "INTERNAL_ERROR"
+
+
+def failure_exit(error):
+    reason = public_reason(error)
+    try:
+        print(json.dumps({"state": "BACKUP_INIT_NEEDS_ATTENTION", "reason": reason},
+                         sort_keys=True, separators=(",", ":")), file=sys.stderr, flush=True)
+    except BaseException:
+        # An unavailable diagnostic sink must not expose a raw traceback or
+        # change the fail-closed exit. No fallback prints exception details.
+        return 1
+    return 1
+
+
+def strict(raw):
+    def pairs(values):
+        result = {}
+        for key, value in values:
+            if key in result:
+                raise Attention("DUPLICATE_JSON")
+            result[key] = value
+        return result
+    def constant(unused):
+        raise Attention("NONFINITE_JSON")
+    return json.loads(raw, object_pairs_hook=pairs, parse_constant=constant)
+
+
+def gate():
+    commands = (("/usr/local/bin/dotger-bootcheck", "--policy", "/etc/dotger/boot-policy.json"),
+                ("/usr/local/libexec/dotger-data-guard", "--read-only"))
+    for command in commands:
+        result = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL, timeout=15, cwd="/",
+                                env={"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C"})
+        if result.returncode:
+            raise Attention("STARTUP_GATE_DENIED")
+
+
+class Provisioner:
+    def __init__(self, root=Path("/"), cli=CLI, uid=UID, startup_gate=gate, invoke=None):
+        # Non-default paths are only an in-process fixture seam, not CLI flags.
+        self.root, self.cli, self.uid = Path(root), str(cli), uid
+        self.startup_gate, self.invoke = startup_gate, invoke or self.child
+        self.keys = self.root / "data/backup-keys"
+        self.repo = self.root / "data/backups"
+        self.restore = self.root / "data/restores"
+        self.source = self.root / "data/system"
+        self.journal = self.root / "os-state/backup-init.json"
+        self.state = None
+
+    def path(self, path, *, owner=None, directory=False, private=False):
+        path = Path(path)
+        try:
+            relative = path.relative_to(self.root)
+        except ValueError:
+            raise Attention("FIXED_PATH_REQUIRED") from None
+        current = self.root
+        chain = [current]
+        for part in relative.parts:
+            current /= part
+            chain.append(current)
+        for item in chain:
+            info = item.lstat()
+            if stat.S_ISLNK(info.st_mode) or info.st_uid not in (0, self.uid) or info.st_mode & 0o022:
+                raise Attention("UNTRUSTED_PATH")
+            if item != path and not stat.S_ISDIR(info.st_mode):
+                raise Attention("UNTRUSTED_PARENT")
+        info = path.lstat()
+        if owner is not None and info.st_uid != owner:
+            raise Attention("UNTRUSTED_OWNER")
+        if directory:
+            if not stat.S_ISDIR(info.st_mode) or (private and stat.S_IMODE(info.st_mode) != 0o700):
+                raise Attention("PRIVATE_DIRECTORY_REQUIRED")
+        elif not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or stat.S_IMODE(info.st_mode) != 0o600:
+            raise Attention("PRIVATE_REGULAR_FILE_REQUIRED")
+        return info
+
+    def read(self, path, maximum, owner):
+        before = self.path(path, owner=owner)
+        if before.st_size > maximum:
+            raise Attention("BOUNDED_FILE_REQUIRED")
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        try:
+            current = os.fstat(fd)
+            if (current.st_dev, current.st_ino) != (before.st_dev, before.st_ino):
+                raise Attention("FILE_CHANGED")
+            raw = os.read(fd, maximum + 1)
+            os.fsync(fd)
+            after = self.path(path, owner=owner)
+            if len(raw) > maximum or (before.st_ino, before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (
+                    after.st_ino, after.st_size, after.st_mtime_ns, after.st_ctime_ns):
+                raise Attention("FILE_CHANGED")
+            return raw
+        finally:
+            os.close(fd)
+
+    @staticmethod
+    def sync(path):
+        fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+
+    def create_json(self, path, value, owner):
+        self.path(path.parent, directory=True)
+        raw = (json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n").encode()
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        try:
+            os.fchown(fd, owner, owner)
+            with os.fdopen(fd, "wb", closefd=False) as stream:
+                stream.write(raw); stream.flush(); os.fsync(fd)
+        finally:
+            os.close(fd)
+        self.sync(path.parent)
+
+    def publish(self, stage, **values):
+        state = dict(self.state)
+        state.update(stage=stage, **values)
+        temporary = self.journal.parent / (".backup-init-" + uuid.uuid4().hex + ".tmp")
+        self.create_json(temporary, state, 0)
+        if self.journal.exists() or self.journal.is_symlink():
+            self.path(self.journal, owner=0)
+        os.replace(temporary, self.journal)
+        self.sync(self.journal.parent)
+        self.state = state
+
+    def directory(self, path):
+        if not path.exists() and not path.is_symlink():
+            self.path(path.parent, owner=0, directory=True)
+            os.mkdir(path, 0o700)
+            os.chown(path, self.uid, self.uid)
+            self.sync(path.parent)
+        self.path(path, owner=self.uid, directory=True, private=True)
+
+    def child(self, operation, path):
+        executable = Path(self.cli)
+        if not executable.is_absolute() or operation not in ("keygen", "init"):
+            raise Attention("TRUSTED_BACKUP_EXECUTABLE_REQUIRED")
+        for item in (executable, *executable.parents):
+            info = item.lstat()
+            if (stat.S_ISLNK(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022
+                    or (item == executable and (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not info.st_mode & 0o100))
+                    or (item != executable and not stat.S_ISDIR(info.st_mode))):
+                raise Attention("TRUSTED_BACKUP_EXECUTABLE_REQUIRED")
+        argument = "--key-file" if operation == "keygen" else "--repository"
+        result = subprocess.run((self.cli, operation, argument, str(path)), user=self.uid, group=self.uid,
+                                extra_groups=[], umask=0o077, cwd="/", stdin=subprocess.DEVNULL,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30,
+                                env={"PATH": "/usr/bin:/bin", "LANG": "C", "HOME": "/nonexistent"})
+        if result.returncode:
+            raise Attention("BACKUP_CLI_FAILED")
+
+    def key(self):
+        raw = self.read(self.keys / "recovery.key", 32, self.uid)
+        if len(raw) != 32:
+            raise Attention("PARTIAL_KEY_PRESERVED")
+        digest = hashlib.sha256(raw).hexdigest()
+        expected = self.state["keySha256"]
+        if expected and expected != digest:
+            raise Attention("EXISTING_KEY_CHANGED")
+        return digest
+
+    def repository(self):
+        value = strict(self.read(self.repo / MARKER, 4096, self.uid))
+        if (not isinstance(value, dict) or set(value) != {"format", "id"}
+                or value["format"] != "dotger-management-backup-v1"
+                or not isinstance(value["id"], str) or not re.fullmatch(r"[a-f0-9]{32}", value["id"])):
+            raise Attention("PARTIAL_REPOSITORY_PRESERVED")
+        if self.state["repositoryId"] and value["id"] != self.state["repositoryId"]:
+            raise Attention("REPOSITORY_ID_CHANGED")
+        return value["id"]
+
+    def config(self):
+        return {"sourceDataDir": str(self.source), "repositoryDir": str(self.repo),
+                "keyFile": str(self.keys / "recovery.key"), "keep": 7, "intervalSeconds": 3600,
+                "maxDatabaseBytes": 67108864}
+
+    def registry(self):
+        return {"repositories": [{"id": "system-local", "name": "System local snapshots",
+                                  "config": self.config(), "restoreRoot": str(self.restore)}]}
+
+    def json_file(self, path, expected, create=True):
+        equivalent = lambda value: json.dumps(value, sort_keys=True, separators=(",", ":")) == json.dumps(expected, sort_keys=True, separators=(",", ":"))
+        if path.exists() or path.is_symlink():
+            if not equivalent(strict(self.read(path, 16384, self.uid))):
+                raise Attention("EXISTING_CONFIGURATION_CHANGED")
+        else:
+            if not create:
+                raise Attention("EXISTING_CONFIGURATION_MISSING")
+            self.create_json(path, expected, self.uid)
+        if not equivalent(strict(self.read(path, 16384, self.uid))):
+            raise Attention("CONFIGURATION_READBACK_FAILED")
+
+    def attention(self, reason="ARTIFACT_INVALID"):
+        # Preserve malformed journals too. The separate marker contains no key
+        # bytes or exception details and is never substituted for the journal.
+        target = self.journal.parent / "backup-init-needs-attention.json"
+        if not isinstance(reason, str) or reason not in PUBLIC_REASONS:
+            reason = "ARTIFACT_INVALID"
+        if not target.exists() and not target.is_symlink():
+            self.create_json(target, {"schemaVersion": 1, "state": "needs_attention", "reason": reason}, 0)
+
+    def bootstrap(self):
+        self.startup_gate()  # Before even inspecting source or target DATA paths.
+        self.path(self.journal.parent, owner=0, directory=True)
+        lock = self.journal.parent / ".backup-init.lock"
+        fd = os.open(lock, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+        try:
+            self.path(lock, owner=0)
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            attention = self.journal.parent / "backup-init-needs-attention.json"
+            if attention.exists() or attention.is_symlink():
+                raise Attention("OPERATOR_REVIEW_REQUIRED")
+            try:
+                self.path(self.root / "data", owner=0, directory=True)
+                self.path(self.source, owner=self.uid, directory=True, private=True)
+                if self.journal.exists() or self.journal.is_symlink():
+                    self.state = strict(self.read(self.journal, 4096, 0))
+                    expected = {"schemaVersion", "stage", "keySha256", "repositoryId"}
+                    if (not isinstance(self.state, dict) or set(self.state) != expected
+                            or type(self.state["schemaVersion"]) is not int or self.state["schemaVersion"] != 1
+                            or self.state["stage"] not in STAGES
+                            or not re.fullmatch(r"(?:[a-f0-9]{64})?", self.state["keySha256"])
+                            or not re.fullmatch(r"(?:[a-f0-9]{32})?", self.state["repositoryId"])):
+                        raise Attention("MALFORMED_JOURNAL_PRESERVED")
+                    stage = STAGES.index(self.state["stage"])
+                    if (bool(self.state["keySha256"]) != (stage >= STAGES.index("key-ready"))
+                            or bool(self.state["repositoryId"]) != (stage >= STAGES.index("repo-ready"))):
+                        raise Attention("JOURNAL_STEP_INVARIANT")
+                else:
+                    if any(path.exists() or path.is_symlink() for path in (self.keys, self.repo, self.restore)):
+                        raise Attention("UNTRACKED_EXISTING_STATE_PRESERVED")
+                    self.state = {"schemaVersion": 1, "stage": "planned", "keySha256": "", "repositoryId": ""}
+                    self.publish("planned")
+                for path in (self.keys, self.repo, self.restore):
+                    self.directory(path)
+                allowed = {"recovery.key", "config.json", "registry.json"}
+                if any(path.name not in allowed for path in self.keys.iterdir()):
+                    raise Attention("UNKNOWN_KEY_DIRECTORY_ENTRY")
+                completed = self.state["stage"] == "complete"
+                stage = STAGES.index(self.state["stage"])
+                config_path, registry_path = self.keys / "config.json", self.keys / "registry.json"
+                if ((stage < STAGES.index("config-creating") and (config_path.exists() or config_path.is_symlink()))
+                        or (stage < STAGES.index("registry-creating") and (registry_path.exists() or registry_path.is_symlink()))):
+                    raise Attention("UNTRACKED_CONFIGURATION_PRESERVED")
+                key = self.keys / "recovery.key"
+                if self.state["stage"] == "planned" and (key.exists() or key.is_symlink()):
+                    raise Attention("UNTRACKED_KEY_PRESERVED")
+                if not key.exists() and not key.is_symlink():
+                    if self.state["stage"] not in ("planned", "key-creating"):
+                        raise Attention("EXISTING_KEY_MISSING")
+                    self.publish("key-creating")
+                    self.invoke("keygen", key)
+                digest = self.key()
+                if not self.state["keySha256"]:
+                    self.publish("key-ready", keySha256=digest)
+                marker = self.repo / MARKER
+                if self.state["stage"] == "key-ready" and (marker.exists() or marker.is_symlink()):
+                    raise Attention("UNTRACKED_REPOSITORY_PRESERVED")
+                if not marker.exists() and not marker.is_symlink():
+                    if self.state["stage"] not in ("key-ready", "repo-creating") or list(self.repo.iterdir()):
+                        raise Attention("PARTIAL_REPOSITORY_PRESERVED")
+                    self.publish("repo-creating")
+                    self.invoke("init", self.repo)
+                if not completed and any(path.name != MARKER for path in self.repo.iterdir()):
+                    raise Attention("UNKNOWN_INITIAL_REPOSITORY_ENTRY")
+                identity = self.repository()
+                if not self.state["repositoryId"]:
+                    self.publish("repo-ready", repositoryId=identity)
+                if STAGES.index(self.state["stage"]) < STAGES.index("config-creating"):
+                    self.publish("config-creating")
+                self.json_file(config_path, self.config(), create=STAGES.index(self.state["stage"]) <= STAGES.index("config-creating"))
+                if STAGES.index(self.state["stage"]) < STAGES.index("registry-creating"):
+                    self.publish("registry-creating")
+                self.json_file(registry_path, self.registry(), create=not completed)
+                if not completed:
+                    self.publish("complete")
+                return {"state": "LOCAL_BACKUP_READY", "automaticPolicyEnabled": False}
+            except (OSError, ValueError, TypeError, subprocess.SubprocessError) as error:
+                reason = public_reason(error)
+                self.attention(reason)
+                failure = Attention("BACKUP_INIT_NEEDS_ATTENTION")
+                failure.diagnostic_reason = reason
+                raise failure from None
+        finally:
+            os.close(fd)
+
+
+def main():
+    if len(sys.argv) != 1 or sys.platform != "linux" or os.geteuid() != 0:
+        return failure_exit(Attention("INVALID_INVOCATION"))
+    try:
+        import resource
+        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+        Provisioner().bootstrap()
+        return 0
+    except BaseException as error:
+        return failure_exit(error)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,25 @@
+#!/bin/sh
+# systemd's generic fstab generator cannot translate the signed root=dotger
+# alias. Emit an early unit so it never attempts to mount a device named dotger.
+set -eu
+case " $(cat /proc/cmdline) " in *' root=dotger '*) ;; *) exit 0;; esac
+[ "$#" = 3 ] && [ -d "$2" ] || exit 1
+directory=$2
+mkdir -p "$directory/initrd-root-fs.target.requires"
+cat > "$directory/sysroot.mount" <<'UNIT'
+[Unit]
+Description=Dotger immutable dm-verity root
+DefaultDependencies=no
+Requires=dev-mapper-dotger\x2droot.device
+After=dev-mapper-dotger\x2droot.device
+Before=initrd-root-fs.target
+OnFailure=emergency.target
+
+[Mount]
+What=/dev/mapper/dotger-root
+Where=/sysroot
+Type=ext4
+Options=ro
+TimeoutSec=120
+UNIT
+ln -s ../sysroot.mount "$directory/initrd-root-fs.target.requires/sysroot.mount"

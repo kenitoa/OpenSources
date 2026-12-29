@@ -1,0 +1,14 @@
+[Unit]
+Description=Dotger ephemeral temporary files
+DefaultDependencies=no
+After=systemd-remount-fs.service
+Before=local-fs.target
+
+[Mount]
+What=tmpfs
+Where=/tmp
+Type=tmpfs
+Options=rw,nodev,nosuid,mode=1777,size=512M
+
+[Install]
+WantedBy=local-fs.target

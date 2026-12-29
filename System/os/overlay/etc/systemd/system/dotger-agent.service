@@ -1,0 +1,35 @@
+[Unit]
+Requires=dotger-maintenance.service
+After=dotger-maintenance.service
+Description=Dotger outbound fleet device agent
+Requires=data.mount dotger-hostd.service
+After=data.mount dotger-hostd.service network-online.target
+BindsTo=data.mount
+
+[Service]
+Environment=DOTGER_MAINTENANCE_DIR=/run/dotger-maintenance
+Type=simple
+User=dotger-control
+Group=dotger-control
+EnvironmentFile=/etc/dotger/agent.env
+ExecStartPre=+/usr/local/libexec/dotger-data-guard
+ExecStart=/usr/local/bin/dotger-agent --mode run --data-dir /data/system/fleet-agent --server ${DOTGER_FLEET_ORIGIN} --server-ca /etc/dotger/fleet-server-ca.pem --broker-endpoint unix:///run/dotger/hostd.sock
+Restart=on-failure
+RestartSec=10
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+CapabilityBoundingSet=
+RestrictSUIDSGID=yes
+LockPersonality=yes
+ReadWritePaths=/data/system/fleet-agent
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

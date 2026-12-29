@@ -1,0 +1,10 @@
+# Install separately for Docker/containerd/control/worker/hostd only AFTER
+# immutable root, OS_STATE mount and journals exist. Not a development overlay.
+[Unit]
+Requires=os-state.mount data.mount
+After=os-state.mount data.mount
+BindsTo=os-state.mount data.mount
+
+[Service]
+ExecStartPre=+/usr/local/bin/dotger-bootcheck --policy /etc/dotger/boot-policy.json
+Environment=DOTGER_BOOT_POLICY_FILE=/etc/dotger/boot-policy.json

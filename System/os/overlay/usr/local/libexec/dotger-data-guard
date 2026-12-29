@@ -1,0 +1,32 @@
+#!/bin/sh
+# Fail closed when the intended persistent device is absent, replaced or read-only.
+set -eu
+fail() { printf 'dotger-data-guard: %s\n' "$1" >&2; exit 1; }
+config=/etc/dotger/install.conf
+[ -f "$config" ] || fail 'install identity is absent'
+# Root-owned provisioner writes only these two restricted values; never source shell config.
+expected_uuid=$(sed -n 's/^DATA_UUID=\([a-fA-F0-9-]*\)$/\1/p' "$config")
+expected_id=$(sed -n 's/^INSTALL_ID=\([a-fA-F0-9-]*\)$/\1/p' "$config")
+[ -n "$expected_uuid" ] && [ -n "$expected_id" ] || fail 'invalid install identity'
+mountpoint -q /data || fail '/data is not a mountpoint; runtime start denied'
+source=$(findmnt --first-only --direction backward --nofsroot -nr -M /data -o SOURCE) || fail 'DATA mount metadata could not be read'
+actual_uuid=$(blkid -s UUID -o value "$source") || fail 'DATA device UUID could not be read'
+[ "$actual_uuid" = "$expected_uuid" ] || fail 'mounted device UUID differs from installed identity'
+[ "$(findmnt --first-only --direction backward -nr -M /data -o FSTYPE)" = ext4 ] || fail 'unsupported data filesystem'
+options=$(findmnt --first-only --direction backward -nr -M /data -o OPTIONS)
+case ",$options," in
+  *,ro,*) fail '/data is read-only' ;;
+  *,rw,*) ;;
+  *) fail '/data is read-only' ;;
+esac
+[ -f /data/.dotger-install-id ] || fail 'data install marker is missing'
+[ "$(cat /data/.dotger-install-id)" = "$expected_id" ] || fail 'data belongs to another installation'
+for path in /data/system /data/runtime /data/runtime/docker /data/runtime/containerd /data/privileged /data/privileged/hostd; do
+  [ ! -L "$path" ] || fail 'data roots must not be symlinks'
+done
+if [ "${1:-}" != --read-only ]; then
+  probe_root=/data
+  [ ! -d /data/system ] || probe_root=/data/system
+  probe=$(mktemp "$probe_root/.dotger-write-check.XXXXXX") || fail 'data write probe failed'
+  rm -f -- "$probe"
+fi

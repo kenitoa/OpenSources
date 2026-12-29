@@ -1,0 +1,17 @@
+[Unit]
+Description=Reconcile actual candidate boot or exhausted A/B fallback
+Requires=dotger-maintenance.service dotger-control.service docker.service efi.mount os\x2dstate.mount
+After=dotger-maintenance.service dotger-control.service docker.service efi.mount os\x2dstate.mount
+ConditionPathExists=/os-state/update/execution.json
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+ExecStart=/opt/dotger-updater/bin/python /usr/local/lib/dotger/scripts/os-image/live_executor.py boot
+TimeoutStartSec=600
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

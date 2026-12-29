@@ -1,0 +1,45 @@
+#!/bin/sh
+# Must run after initrd's verified root and before DATA/Docker/management writers.
+set -eu
+fail() { printf 'dotger-mount-state: %s\n' "$1" >&2; exit 1; }
+[ -f /run/dotger/boot-disk ] || fail 'initrd disk identity absent'
+disk=$(cat /run/dotger/boot-disk)
+printf '%s' "$disk" | grep -Eq '^/dev/[a-zA-Z0-9_-]+$' || fail 'invalid boot disk'
+part() { lsblk -nrpo PATH,PARTLABEL "$disk" | while read -r path label; do [ "$label" != "$1" ] || printf '%s\n' "$path"; done; }
+state=$(part OS_STATE)
+data=$(part DATA)
+[ -b "$state" ] && [ -b "$data" ] || fail 'DATA/state missing'
+mountpoint -q /os-state || fail 'OS_STATE not mounted'
+[ -r /os-state/install.conf ] || fail 'installation identity missing'
+expected=$(sed -n 's/^DATA_UUID=\([a-f0-9-]*\)$/\1/p' /os-state/install.conf)
+[ -n "$expected" ] && [ "$(blkid -s UUID -o value "$data")" = "$expected" ] || fail 'DATA UUID mismatch'
+mountpoint -q /data || fail 'DATA not mounted'
+install -m 0600 /os-state/install.conf /run/dotger/install.conf
+/usr/local/libexec/dotger-data-guard --read-only
+install_id=$(sed -n 's/^INSTALL_ID=\([a-f0-9-]*\)$/\1/p' /os-state/install.conf)
+printf '%s' "$install_id" | grep -Eq '^[a-f0-9-]{36}$' || fail 'invalid install ID'
+hostname "dotger-$(printf '%s' "$install_id" | cut -c1-8)"
+printf 'DOTGER_PUBLIC_URL=https://%s.local:8443\n' "$(hostname)" > /run/dotger/control.env
+printf 'DOTGER_CONTROL_UID=991\n' > /run/dotger/service.env
+install -d -m 0755 /run/systemd/network
+publish_ip=$(python3 /usr/local/lib/dotger/scripts/os-image/network.py --source /os-state/network.json --output /run/systemd/network/10-dotger-management.network --print-publish-candidate)
+# Never evaluate the profile as an environment file. Both services independently
+# check the optional address. No workload is published by this setting alone.
+case "$publish_ip" in *[!0-9.]*) fail 'invalid publication candidate';; esac
+for service in dotger-control dotger-hostd; do
+    directory=/run/systemd/system/$service.service.d
+    install -d -m 0755 "$directory"
+    printf '[Service]\nEnvironment=DOTGER_PUBLISH_IP=%s\n' "$publish_ip" > "$directory/35-publication.conf"
+done
+for service in dotger-control dotger-worker dotger-fleet dotger-agent dotger-console dotger-backup-init dotger-fleet-init; do
+    directory=/run/systemd/system/$service.service.d
+    install -d -m 0755 "$directory"
+    printf '[Service]\nDeviceAllow=%s r\n' "$data" > "$directory/20-data-identity.conf"
+done
+# The shared root remains immutable; per-install device rules live in /run.
+systemctl daemon-reload
+install -d /var/lib/docker /var/lib/containerd
+# /var is tmpfs in the immutable image. Runtime data is explicitly persisted.
+mount --bind /data/runtime/docker /var/lib/docker
+mount --bind /data/runtime/containerd /var/lib/containerd
+dotger-bootcheck --policy /etc/dotger/boot-policy.json

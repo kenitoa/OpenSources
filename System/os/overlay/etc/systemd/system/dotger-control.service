@@ -1,0 +1,37 @@
+[Unit]
+Requires=dotger-maintenance.service dotger-application-recovery.service
+After=dotger-maintenance.service dotger-application-recovery.service
+Description=Dotger management control plane
+Requires=data.mount dotger-hostd.service
+After=data.mount dotger-hostd.service network-online.target
+BindsTo=data.mount
+
+[Service]
+Environment=DOTGER_MAINTENANCE_DIR=/run/dotger-maintenance
+Type=simple
+User=dotger-control
+Group=dotger-control
+EnvironmentFile=/etc/dotger/control.env
+ExecStartPre=+/usr/local/libexec/dotger-data-guard
+ExecStart=/usr/local/bin/dotger-control --data-dir /data/system --listen 0.0.0.0:8443 --public-url ${DOTGER_PUBLIC_URL} --web-dir /usr/share/dotger/web --broker-endpoint unix:///run/dotger/hostd.sock --tls-cert /data/system/identity/tls.crt --tls-key /data/system/identity/tls.key --worker=false
+Restart=on-failure
+RestartSec=3
+UMask=0077
+RuntimeDirectory=dotger-fleet-deployment
+RuntimeDirectoryMode=0750
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+CapabilityBoundingSet=
+RestrictSUIDSGID=yes
+LockPersonality=yes
+ReadWritePaths=/data/system /run/dotger-fleet-deployment
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

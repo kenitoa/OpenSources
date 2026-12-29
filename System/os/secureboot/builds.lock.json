@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "policy": "Independent immutable-tool allowlist. New core builds require separate policy review. Normal OS UKI updates reuse an approved core.",
+  "builds": [
+    {
+      "id": "systemd-257.13-dotger-v1-development",
+      "profile": "development",
+      "buildReportSha256": "418de957d8741ed1c06dbd8bee237211d45dda38f16dad8576fc998c53f01135",
+      "managerSha256": "6afd626764966ec8988acb758ba43a7c5774956f6bfe73c6c71ad129eead9680",
+      "stubSha256": "799310eab6bb637079b57fafacf245a8c8de4bcec2b32ce82ecc7d50213ee6ff",
+      "scope": "known compiled EFI core only; no firmware or physical acceptance"
+    },
+    {
+      "id": "systemd-257.13-dotger-v1-production",
+      "profile": "production",
+      "buildReportSha256": "864d7a182048989f8287024eb31d104504fdff34085767ed92ed88dfd08e220d",
+      "managerSha256": "9ac87acb9b132e9040a399942945e8d84d5be458f09e4bf826914d3bcee28b72",
+      "stubSha256": "a84a1ce8bb4a2b16d3241eb772e4cfb29ae3726cbc33493bab81f3323132c82e",
+      "scope": "known compiled EFI core only; no firmware or physical acceptance"
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "transactionId": "EXAMPLE_INSTALL_NOT_APPLIED",
+  "state": "committed",
+  "sourceEpoch": 1,
+  "targetEpoch": 1,
+  "targetRelease": "EXAMPLE_RELEASE_NOT_INSTALLED"
+}

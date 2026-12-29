@@ -1,0 +1,330 @@
+#!/usr/bin/python3
+"""Local recovery diagnostics. Never starts Docker or opens DATA for writing."""
+import errno
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import subprocess
+import uuid
+
+ENVIRONMENT = {'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'LANG': 'C'}
+CHECK_TIMEOUT = 30 * 60
+
+
+def run(arguments):
+    return subprocess.run(arguments, check=True, capture_output=True, text=True, timeout=15,
+                          stdin=subprocess.DEVNULL, cwd='/', env=ENVIRONMENT).stdout.strip()
+
+
+def parse_binding(raw):
+    if type(raw) is not bytes or len(raw) > 4096:
+        raise ValueError('INVALID_INSTALL_BINDING')
+    fields = {}
+    try:
+        for line in raw.decode('ascii').splitlines():
+            key, value = line.split('=', 1)
+            if (key not in ('DATA_UUID', 'INSTALL_ID') or key in fields
+                    or str(uuid.UUID(value)) != value or uuid.UUID(value).int == 0):
+                raise ValueError('INVALID_INSTALL_BINDING')
+            fields[key] = value
+    except (UnicodeError, ValueError):
+        raise ValueError('INVALID_INSTALL_BINDING') from None
+    if set(fields) != {'DATA_UUID', 'INSTALL_ID'}:
+        raise ValueError('INVALID_INSTALL_BINDING')
+    return fields
+
+
+def read_state_file(path):
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        before = os.fstat(fd)
+        if not stat.S_ISREG(before.st_mode) or before.st_nlink != 1 or not 0 < before.st_size <= 4096:
+            raise ValueError('INVALID_INSTALL_BINDING')
+        raw = os.read(fd, 4097)
+        after = os.fstat(fd)
+        identity = ('st_dev', 'st_ino', 'st_size', 'st_mtime_ns', 'st_ctime_ns')
+        if len(raw) != before.st_size or any(getattr(before, k) != getattr(after, k) for k in identity):
+            raise ValueError('INSTALL_BINDING_CHANGED')
+        return raw
+    finally:
+        os.close(fd)
+
+
+def read_binding(path):
+    return parse_binding(read_state_file(path))
+
+
+def unique_fields(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError('AMBIGUOUS_STATE_FIELDS')
+    return result
+
+
+def boot_record(target):
+    """Project only non-secret OS_STATE hints. Never infer DATA compatibility from these."""
+    try:
+        current = json.loads(read_state_file(target / 'current-release.json'), object_pairs_hook=unique_fields)
+        intent = json.loads(read_state_file(target / 'migration.json'), object_pairs_hook=unique_fields)
+        if (type(current) is not dict or current.get('slot') not in ('A', 'B')
+                or type(current.get('accepted')) is not bool or type(intent) is not dict
+                or type(intent.get('schemaVersion')) is not int or intent['schemaVersion'] != 1
+                or intent.get('state') not in ('committed', 'prepared')):
+            return None
+        try:
+            pending = (target / 'pending-update.json').lstat()
+        except FileNotFoundError:
+            pending = None
+        if pending and not stat.S_ISREG(pending.st_mode):
+            return None
+        return {'recordedSlot': current['slot'], 'recordedAccepted': current['accepted'],
+                'migrationState': intent['state'], 'pendingUpdateRecord': pending is not None}
+    except (OSError, ValueError, RecursionError):
+        return None
+
+
+def data_mount_state(stream, device_number):
+    """Compare major:minor, including bind mounts and alternate device names."""
+    observed = False
+    modes = set()
+    remaining = 8 << 20
+    while line := stream.readline(65537):
+        remaining -= len(line)
+        fields = line.split()
+        if (remaining < 0 or len(line) > 65536 or not line.endswith(b'\n') or len(fields) < 10
+                or b'-' not in fields[6:] or not re.fullmatch(rb'[0-9]+:[0-9]+', fields[2])):
+            raise ValueError('DATA_MOUNT_OBSERVATION_FAILED')
+        observed = True
+        if fields[2] == device_number:
+            access = {b'ro', b'rw'}.intersection(fields[5].split(b','))
+            if len(access) != 1:
+                raise ValueError('DATA_MOUNT_OBSERVATION_FAILED')
+            modes.update(access)
+    if not observed:
+        raise ValueError('DATA_MOUNT_OBSERVATION_FAILED')
+    return 'rw' if b'rw' in modes else 'ro' if b'ro' in modes else 'unmounted'
+
+
+def device_number(device_id):
+    return '%d:%d' % (os.major(device_id), os.minor(device_id))
+
+
+def check_boot_partitions(state_id, data_id):
+    """Recheck the initrd layout against the live kernel device tree."""
+    disk = Path('/run/dotger/boot-disk').read_text().strip()
+    if not re.fullmatch(r'/dev/[a-zA-Z0-9_-]+', disk):
+        raise ValueError('INITRD_BOOT_DISK_REQUIRED')
+    info = Path(disk).stat()
+    if not stat.S_ISBLK(info.st_mode):
+        raise ValueError('INITRD_BOOT_DISK_REQUIRED')
+    sysfs = Path('/sys/dev/block')
+    parent = (sysfs / device_number(info.st_rdev)).resolve(strict=True)
+    for ident, index in ((state_id, '5'), (data_id, '6')):
+        current = (sysfs / device_number(ident)).resolve(strict=True)
+        if current.parent != parent or (current / 'partition').read_text().strip() != index:
+            raise ValueError('BOOT_PARTITION_CHANGED')
+
+
+def mount_state(device_id):
+    with open('/proc/self/mountinfo', 'rb') as stream:
+        return data_mount_state(stream, device_number(device_id).encode('ascii'))
+
+
+def data_report(device, device_id, expected):
+    # Direct probes avoid stale blkid cache entries. Never mount DATA, even
+    # when the filesystem type and installation UUID look correct.
+    observed = run(['blkid', '-p', '-s', 'UUID', '-o', 'value', str(device)])
+    if str(uuid.UUID(observed)) != observed or not uuid.UUID(observed).int:
+        raise ValueError('INVALID_OBSERVED_DATA_UUID')
+    filesystem = run(['blkid', '-p', '-s', 'TYPE', '-o', 'value', str(device)])
+    access = mount_state(device_id)
+    after = device.stat()
+    if not stat.S_ISBLK(after.st_mode) or after.st_rdev != device_id:
+        raise ValueError('DATA_DEVICE_CHANGED')
+    return {'expectedDataUuid': expected, 'observedDataUuid': observed,
+            'dataIdentityMatches': expected == observed, 'dataFilesystemIsExt4': filesystem == 'ext4',
+            'dataMounted': access != 'unmounted', 'dataMountState': access,
+            'dataWriteAuthorized': False, 'repairPerformed': False}
+
+
+def ext4_header(fd, expected):
+    # Linux ext4/super.h, primary superblock: magic, UUID and journal fields.
+    header = os.pread(fd, 1024, 1024)
+    if (len(header) != 1024 or header[0x38:0x3a] != b'\x53\xef'
+            or header[0x68:0x78] != uuid.UUID(expected).bytes):
+        raise ValueError('DATA_SUPERBLOCK_CHANGED')
+    return header
+
+
+def run_check(fd):
+    return subprocess.run(
+        ['/usr/sbin/e2fsck', '-f', '-n', f'/proc/self/fd/{fd}'], pass_fds=(fd,),
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        check=False, timeout=CHECK_TIMEOUT, cwd='/', env=ENVIRONMENT).returncode
+
+
+def check_data_offline(device, device_id, report):
+    """Inspect an unmounted, exclusively held device. No journal replay or repair."""
+    if (not report['dataIdentityMatches'] or not report['dataFilesystemIsExt4']
+            or report['dataMounted'] or report['dataMountState'] != 'unmounted'):
+        return 'blocked'
+    try:
+        fd = os.open(device, os.O_RDONLY | os.O_NOFOLLOW | os.O_EXCL | os.O_NONBLOCK)
+    except OSError as error:
+        return 'busy' if error.errno == errno.EBUSY else 'unavailable'
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISBLK(info.st_mode) or info.st_rdev != device_id:
+            return 'changed'
+        if mount_state(device_id) != 'unmounted':
+            return 'busy'
+        before = ext4_header(fd, report['expectedDataUuid'])
+        if any(before[0xd0:0xe0]) or any(before[0xe4:0xe8]):
+            return 'external_journal'
+        # A read-only fsck skips journal replay. Do not mistake diagnostics
+        # from an unreplayed journal for definite corruption or a clean disk.
+        if int.from_bytes(before[0x60:0x64], 'little') & 0x4:
+            return 'journal_pending'
+        status = run_check(fd)
+        after = device.stat()
+        if (not stat.S_ISBLK(after.st_mode) or after.st_rdev != device_id
+                or mount_state(device_id) != 'unmounted' or ext4_header(fd, report['expectedDataUuid']) != before):
+            return 'changed'
+        return {0: 'no_errors_reported', 4: 'issues_reported', 32: 'cancelled'}.get(status, 'inconclusive')
+    except subprocess.TimeoutExpired:
+        return 'timed_out'
+    except KeyboardInterrupt:
+        return 'cancelled'
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return 'unavailable'
+    finally:
+        os.close(fd)
+
+
+def data_guidance(report):
+    warnings = []
+    if not report['dataIdentityMatches']:
+        warnings.append('DATA UUID mismatch. Check the original disk. Do not replace the stored UUID.')
+    if not report['dataFilesystemIsExt4']:
+        warnings.append('Unexpected DATA filesystem. Do not format it or start Docker.')
+    if report['dataMounted']:
+        warnings.append('DATA is mounted unexpectedly. Stop and investigate before any recovery.')
+    if warnings:
+        return warnings + ['Preserve the disk and independent backups. No repair was attempted.']
+    check = report.get('dataCheck')
+    if check is None:
+        return ['DATA UUID matches, ext4 detected, DATA unmounted.',
+                'Filesystem integrity and backup contents have not been verified.']
+    if check == 'no_errors_reported':
+        return ['Read-only ext4 check reported no errors. This does not verify files or backups.',
+                'If startup still fails, preserve DATA and check the OS slot and migration status.']
+    reason = {
+        'busy': 'DATA is now in use. Do not force an unmount.',
+        'changed': 'DATA changed during inspection. Discard the result.',
+        'journal_pending': 'Pending journal replay. No replay or filesystem scan was attempted.',
+        'external_journal': 'Unexpected external journal. No filesystem scan was attempted.',
+        'issues_reported': 'The read-only check found filesystem issues. Nothing was repaired.',
+        'timed_out': 'The check exceeded 30 minutes. No conclusion is possible.',
+        'cancelled': 'Check cancelled. No conclusion is possible.',
+    }.get(check, 'Check incomplete. DATA integrity is unknown.')
+    return [reason, 'Power off and keep the original disk offline. Do not reinstall.',
+            'Verify a separate backup or work on an independent copy before recovery.']
+
+
+def guidance(report):
+    lines = data_guidance(report)
+    record = report.get('osState')
+    if record is None:
+        lines.append('OS slot or migration record unavailable. Do not assume rollback is safe.')
+    elif record['pendingUpdateRecord'] or record['migrationState'] == 'prepared':
+        lines.append('Update or migration may be incomplete. Preserve both OS_STATE and DATA.')
+        lines.append('Do not force a slot switch or start an older runtime.')
+    elif not record['recordedAccepted']:
+        lines.append('OS acceptance is not recorded. Review first-boot health before another attempt.')
+    return lines
+
+
+def diagnostics(check_data=False):
+    slot = Path('/run/dotger/boot-slot').read_text().strip()
+    if slot != 'R':
+        raise ValueError('VERIFIED_RECOVERY_SLOT_REQUIRED')
+    root = json.loads(run(['findmnt', '--json', '--target', '/', '--output', 'SOURCE,FSTYPE,OPTIONS']))['filesystems']
+    if (type(root) is not list or len(root) != 1 or type(root[0]) is not dict
+            or root[0].get('fstype') != 'ext4' or type(root[0].get('options')) is not str
+            or 'ro' not in root[0]['options'].split(',')
+            or 'rw' in root[0]['options'].split(',')):
+        raise ValueError('READONLY_RECOVERY_ROOT_REQUIRED')
+    status = run(['dmsetup', 'status', '--target', 'verity', 'dotger-root']).split()
+    mapper = Path('/dev/mapper/dotger-root').stat()
+    if (status[2:4] != ['verity', 'V'] or not stat.S_ISBLK(mapper.st_mode)
+            or Path('/').stat().st_dev != mapper.st_rdev):
+        raise ValueError('RECOVERY_VERITY_NOT_VALID')
+    state, data = Path('/run/dotger/OS_STATE-device').resolve(strict=True), Path('/run/dotger/DATA-device').resolve(strict=True)
+    for device in (state, data):
+        if not re.fullmatch(r'/dev/[a-zA-Z0-9_-]+', str(device)) or not device.is_block_device():
+            raise ValueError('INITRD_BOUND_DEVICE_REQUIRED')
+    state_id, data_id = state.stat().st_rdev, data.stat().st_rdev
+    if state_id == data_id:
+        raise ValueError('DISTINCT_RECOVERY_DEVICES_REQUIRED')
+    check_boot_partitions(state_id, data_id)
+    target = Path('/run/dotger/recovery-state')
+    target.mkdir(mode=0o700, exist_ok=True)
+    info = target.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o077 or target.is_mount():
+        raise ValueError('PRIVATE_RECOVERY_MOUNTPOINT_REQUIRED')
+    run(['mount', '-t', 'ext4', '-o', 'ro,noload,nodev,nosuid,noexec', str(state), str(target)])
+    try:
+        if target.stat().st_dev != state_id or not (os.statvfs(target).f_flag & os.ST_RDONLY):
+            raise ValueError('READ_ONLY_STATE_MOUNT_REQUIRED')
+        fields = read_binding(target / 'install.conf')
+        record = boot_record(target)
+    finally:
+        run(['umount', str(target)])
+    report = {'slot': slot, 'root': {'fstype': 'ext4', 'readOnly': True}, 'verityStatus': 'V',
+              'installId': fields['INSTALL_ID'], 'osState': record, **data_report(data, data_id, fields['DATA_UUID'])}
+    if check_data:
+        check_boot_partitions(state_id, data_id)
+        report['dataCheck'] = check_data_offline(data, data_id, report)
+    return report
+
+
+def main():
+    if os.geteuid() != 0 or not os.isatty(0) or not os.isatty(1):
+        raise ValueError('LOCAL_RECOVERY_CONSOLE_REQUIRED')
+    while True:
+        print('\nDotger Recovery — Docker and management writers are disabled.'
+              '\n1) Read-only diagnostics\n2) Offline DATA check (read only)'
+              '\n3) Power off to preserve this disk\n0) Reboot\n')
+        try:
+            choice = input('Selection: ').strip()
+            if choice == '2':
+                print('Skip this scan if the disk may be failing. Power off and preserve it first.')
+                print('This can read many blocks for up to 30 minutes. No replay or repair.')
+                if input('Type CHECK to start or press Enter to cancel: ') != 'CHECK':
+                    continue
+                print('Checking DATA. Ctrl+C cancels the scan.', flush=True)
+            if choice in ('1', '2'):
+                report = diagnostics(check_data=choice == '2')
+                print(json.dumps(report, indent=2))
+                for line in guidance(report):
+                    print(line)
+            elif choice in ('0', '3'):
+                if choice == '3' and input('Type POWER OFF to confirm: ') != 'POWER OFF':
+                    continue
+                run(['systemctl', '--no-block', 'poweroff' if choice == '3' else 'reboot'])
+                return
+            else:
+                print('Choose 1, 2, 3 or 0.')
+        except EOFError:
+            return
+        except KeyboardInterrupt:
+            print('\nCancelled. No DATA repair was requested.')
+        except (OSError, ValueError, KeyError, TypeError, IndexError, subprocess.SubprocessError):
+            print('Request unavailable. No repair or DATA write was authorized.')
+            print('Keep the original disk and backups. Do not reinstall or change the device UUID.')
+
+
+if __name__ == '__main__':
+    main()

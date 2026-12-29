@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "profile": "debian13-qemu-development",
+  "debian": {
+    "suite": "trixie",
+    "version": "13",
+    "build": "20261017-2634",
+    "architecture": "amd64",
+    "url": "https://cloud.debian.org/images/cloud/trixie/20261017-2634/debian-13-genericcloud-amd64-20261017-2634.qcow2",
+    "sha512": "ec584ccabfef7120b4c4f7482adf0e615894d9292cedec446b64194b951ebe5dd97c336b5dcbae458333764b0edd516334506017f33c4f2020ef8d38b569ffe3",
+    "manifestUrl": "https://cloud.debian.org/images/cloud/trixie/20261017-2634/SHA512SUMS",
+    "signatureStatus": "Directory publishes SHA512SUMS; detached signature not published in this build directory. Local pinned SHA512 over HTTPS is development-only provenance."
+  },
+  "qemuWindows": {
+    "version": "11.1.0",
+    "build": "20260811",
+    "url": "https://qemu.weilnetz.de/w64/qemu-w64-setup-20260811.exe",
+    "sha512": "5bcf9eed634e8575a37b74f445af41a2fe4106da512d0c30c368301d4c105037fdfab40a5287367a28a957624cddebbc8c07e16c88ab6634f554cdf3d16bf543",
+    "manifestUrl": "https://qemu.weilnetz.de/w64/qemu-w64-setup-20260811.sha512",
+    "upstreamRecommendation": "https://www.qemu.org/download/#windows"
+  },
+  "seedBuilder": { "package": "pycdlib", "version": "1.16.0", "scope": "workspace-only development tooling" },
+  "docker": {
+    "repository": "https://download.docker.com/linux/debian",
+    "suite": "trixie",
+    "architecture": "amd64",
+    "keyFingerprint": "9DC858229FC7DD38854AE2D88D81803C0EBFCD88",
+    "keySha256": "1500c1f56fa9e26b9b8f42452a553675796ade0807cdce11975eb98170b3a570",
+    "packages": {
+      "docker-ce": "5:29.9.1-1~debian.13~trixie",
+      "docker-ce-cli": "5:29.9.1-1~debian.13~trixie",
+      "containerd.io": "2.4.2-2~debian.13~trixie",
+      "docker-buildx-plugin": "0.38.0-1~debian.13~trixie",
+      "docker-compose-plugin": "5.6.0-1~debian.13~trixie"
+    },
+    "resolution": "Docker package versions are pinned. Debian dependency versions still resolve from signed rolling stable repositories; full installed inventory is recorded. This profile is not a reproducible release image."
+  }
+}

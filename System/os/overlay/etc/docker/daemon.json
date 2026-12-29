@@ -1,0 +1,8 @@
+{
+  "data-root": "/data/runtime/docker",
+  "live-restore": true,
+  "log-driver": "local",
+  "log-opts": { "max-size": "10m", "max-file": "3" },
+  "storage-driver": "overlay2",
+  "features": { "containerd-snapshotter": false }
+}

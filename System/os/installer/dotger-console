@@ -1,0 +1,429 @@
+#!/usr/bin/python3
+"""Local owner setup and read-only host status. Never log secrets."""
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+import os
+from pathlib import Path
+import re
+import select
+import signal
+import sqlite3
+import ssl
+import stat
+import subprocess
+import sys
+import termios
+import time
+from dataclasses import dataclass, field, replace
+
+
+TTY_PATH = "/dev/tty1"
+RESTART = ("/usr/bin/systemctl", "--no-ask-password", "--no-block", "restart", "dotger-control.service")
+CLEAR = b"\x1b[2J\x1b[3J\x1b[H"
+INTERVAL = 0.1
+MAX_ACTIVE_TOKENS = 64
+DIAGNOSTIC_PAGE_LINES = 11
+
+
+class Unsafe(ValueError):
+    """Deliberately contains no file contents or exception details."""
+
+
+def stamp(s, mutable=False):
+    identity = (s.st_dev, s.st_ino, s.st_uid, s.st_gid, s.st_mode, s.st_nlink)
+    return identity if mutable else (*identity, s.st_size, s.st_mtime_ns, s.st_ctime_ns)
+
+
+class Files:
+    def __init__(self, root=Path("/"), control_uid=991):
+        self.root = Path(root)
+        self.owners = {0, control_uid}
+
+    def _directory(self, info):
+        if not stat.S_ISDIR(info.st_mode) or info.st_uid not in self.owners or info.st_mode & 0o022:
+            raise Unsafe("UNTRUSTED_DIRECTORY")
+
+    def open(self, relative, maximum, *, private=False, optional=False):
+        parts = Path(relative).parts
+        if not parts or any(p in ("/", ".", "..") for p in parts):
+            raise Unsafe("FIXED_RELATIVE_PATH_REQUIRED")
+        directory = os.open(self.root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            self._directory(os.fstat(directory))
+            for part in parts[:-1]:
+                child = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=directory)
+                os.close(directory)
+                directory = child
+                self._directory(os.fstat(directory))
+            try:
+                fd = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+            except FileNotFoundError:
+                if optional:
+                    return None
+                raise
+            try:
+                s = os.fstat(fd)
+                mode = stat.S_IMODE(s.st_mode)
+                if (not stat.S_ISREG(s.st_mode) or s.st_uid not in self.owners or s.st_nlink != 1
+                        or s.st_size > maximum or s.st_size < 0 or mode & 0o133
+                        or (private and mode != 0o600)):
+                    raise Unsafe("UNTRUSTED_FILE")
+                return fd, s
+            except BaseException:
+                os.close(fd)
+                raise
+        finally:
+            os.close(directory)
+
+    def read(self, relative, maximum, *, private=False, optional=False):
+        opened = self.open(relative, maximum, private=private, optional=optional)
+        if opened is None:
+            return None
+        fd, before = opened
+        try:
+            raw = os.read(fd, maximum + 1)
+            if len(raw) > maximum or stamp(os.fstat(fd)) != stamp(before):
+                raise Unsafe("FILE_CHANGED")
+        finally:
+            os.close(fd)
+        self.check(relative, maximum, before, private=private)
+        return raw, before
+
+    def check(self, relative, maximum, before, *, private=False, mutable=False):
+        fd, after = self.open(relative, maximum, private=private)
+        try:
+            if stamp(before, mutable) != stamp(after, mutable):
+                raise Unsafe("FILE_CHANGED")
+        finally:
+            os.close(fd)
+
+    def pairing(self):
+        names = (("data/system/db/control.db", 512 << 20),
+                 ("data/system/db/control.db-wal", 128 << 20),
+                 ("data/system/db/control.db-shm", 16 << 20))
+        opened = []
+        connection = None
+        try:
+            # Existing live WAL and SHM are mandatory: never create sidecars or
+            # ignore outstanding commits with SQLite immutable=1.
+            for name, maximum in names:
+                fd, info = self.open(name, maximum, private=True)
+                opened.append((name, maximum, fd, info))
+            uri = (self.root / names[0][0]).as_uri() + "?mode=ro"
+            connection = sqlite3.connect(uri, uri=True, timeout=0.025, isolation_level=None)
+            connection.execute("PRAGMA query_only=ON")
+            connection.execute("PRAGMA trusted_schema=OFF")
+            connection.set_authorizer(lambda action, one, two, db, source:
+                sqlite3.SQLITE_OK if action == sqlite3.SQLITE_SELECT or
+                (action == sqlite3.SQLITE_READ and source is None and
+                 ((one == "users" and two == "" and db in (None, "main")) or
+                  (one == "pairing" and two in ("id", "token_hash", "expires_at") and db == "main")))
+                or action == sqlite3.SQLITE_TRANSACTION else sqlite3.SQLITE_DENY)
+            connection.execute("BEGIN")
+            owner = connection.execute("SELECT 1 FROM users LIMIT 1").fetchone() is not None
+            row = None if owner else connection.execute("SELECT token_hash,expires_at FROM pairing WHERE id=1").fetchone()
+            connection.execute("ROLLBACK")
+            for name, maximum, _, info in opened:
+                self.check(name, maximum, info, private=True, mutable=True)
+            if row is not None and (len(row) != 2 or not isinstance(row[0], str)
+                                    or not re.fullmatch(r"[a-f0-9]{64}", row[0]) or type(row[1]) is not int):
+                raise Unsafe("INVALID_PAIRING_ROW")
+            return owner, row
+        finally:
+            if connection is not None:
+                connection.close()
+            for _, _, fd, _ in opened:
+                os.close(fd)
+
+
+@dataclass(frozen=True)
+class View:
+    status: str
+    url: str = ""
+    fingerprint: str = ""
+    token: str = field(default="", repr=False)
+    expires: int = 0
+    owner: bool | None = None
+    details: tuple[str, ...] = ()
+    page: int = 0
+
+
+class TokenDeadlines:
+    """Bound history even if another process continually rotates pairing codes."""
+    def __init__(self):
+        self.active = {}
+        self.expired_through = 0
+
+    def expired(self, digest, expires, mono, now):
+        if digest not in self.active:
+            for key, (deadline, expiry) in tuple(self.active.items()):
+                if mono >= deadline:
+                    self.expired_through = max(self.expired_through, expiry)
+                    del self.active[key]
+            # A clock rollback must not revive a retired token. Keep all live
+            # deadlines under saturation and hide any untracked replacement.
+            if expires <= self.expired_through or len(self.active) >= MAX_ACTIVE_TOKENS:
+                return True
+            self.active[digest] = (mono + max(0, min(900, expires - now)), expires)
+        return mono >= self.active[digest][0]
+
+
+def observe(files, now=None):
+    now = time.time() if now is None else now
+    try:
+        owner, row = files.pairing()
+        origin, _ = files.read("run/dotger/control.env", 256)
+        if not re.fullmatch(rb"DOTGER_PUBLIC_URL=https://dotger-[a-f0-9]{8}\.local:8443\n", origin):
+            raise Unsafe("INVALID_MANAGEMENT_ORIGIN")
+        url = origin.decode("ascii").strip().split("=", 1)[1]
+        certificate, _ = files.read("data/system/identity/tls.crt", 16384)
+        if not re.fullmatch(rb"-----BEGIN CERTIFICATE-----\n[A-Za-z0-9+/=\n]+-----END CERTIFICATE-----\n", certificate):
+            raise Unsafe("INVALID_CERTIFICATE")
+        text = certificate.decode("ascii")
+        ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT).load_verify_locations(cadata=text)
+        der = ssl.PEM_cert_to_DER_cert(text)
+        fingerprint = ":".join(f"{b:02X}" for b in hashlib.sha256(der).digest())
+        if owner:
+            return View("registered", url, fingerprint, owner=True)
+        item = files.read("data/system/config/pairing-token", 44, private=True, optional=True)
+        if item is None:
+            return View("waiting-token", url, fingerprint, owner=False)
+        raw, before = item
+        if not re.fullmatch(rb"[A-Za-z0-9_-]{43}\n", raw):
+            raise Unsafe("INVALID_TOKEN")
+        token = raw[:-1].decode("ascii")
+        decoded = base64.urlsafe_b64decode(token + "=")
+        if len(decoded) != 32 or base64.urlsafe_b64encode(decoded).rstrip(b"=") != raw[:-1]:
+            raise Unsafe("INVALID_TOKEN")
+        if row is None or not hmac.compare_digest(hashlib.sha256(raw[:-1]).hexdigest(), row[0]):
+            return View("unavailable", url, fingerprint)
+        if row[1] <= now:
+            return View("expired", url, fingerprint, owner=False)
+        if row[1] > now + 905 or before.st_mtime > now + 5:
+            raise Unsafe("INVALID_TOKEN_CLOCK")
+        # Detect file deletion/replacement after the DB read and file parsing.
+        files.check("data/system/config/pairing-token", 44, before, private=True)
+        return View("ready", url, fingerprint, token, row[1], False)
+    except (OSError, ValueError, sqlite3.Error):
+        return View("unavailable")
+
+
+class Terminal:
+    def __init__(self, expected=TTY_PATH, input_fd=0, output_fd=1):
+        self.expected, self.input, self.output = expected, input_fd, output_fd
+        self.saved = None
+
+    def verify(self):
+        target = os.stat(self.expected, follow_symlinks=False)
+        if not stat.S_ISCHR(target.st_mode):
+            raise Unsafe("LOCAL_TTY_REQUIRED")
+        for fd in (self.input, self.output):
+            info = os.fstat(fd)
+            if (not os.isatty(fd) or os.ttyname(fd) != self.expected or not stat.S_ISCHR(info.st_mode)
+                    or (info.st_dev, info.st_ino, info.st_rdev) != (target.st_dev, target.st_ino, target.st_rdev)):
+                raise Unsafe("LOCAL_TTY_REQUIRED")
+
+    def __enter__(self):
+        self.verify()
+        self.saved = termios.tcgetattr(self.input)
+        mode = termios.tcgetattr(self.input)
+        mode[0] &= ~(termios.IXON | termios.IXOFF)
+        mode[3] &= ~(termios.ECHO | termios.ICANON)
+        mode[6][termios.VMIN], mode[6][termios.VTIME] = 0, 0
+        termios.tcsetattr(self.input, termios.TCSAFLUSH, mode)
+        return self
+
+    def write(self, view):
+        self.verify()
+        # Values here were bounded and ASCII-validated. ANSI is fixed code.
+        lines = ["Dotger OS - local owner setup", ""]
+        if view.url:
+            lines += ["Management URL: " + view.url, "TLS certificate SHA-256:", view.fingerprint, ""]
+        labels = {"registered": "Owner setup complete. Sign in using your browser.",
+                  "expired": "Pairing code expired. It is no longer displayed.",
+                  "waiting-token": "Waiting for a pairing code.",
+                  "unavailable": "Management state unavailable. No code is displayed.",
+                  "renewing": "Renewing code. Management service is restarting.",
+                  "renew-failed": "Renewal unavailable. Inspect the management service.",
+                  "diagnostics": "Local host observations. Pairing code is hidden.",
+                  "ready": "Create the first owner account in your browser."}
+        lines += [labels[view.status]]
+        if view.status == "ready":
+            lines += ["", "Pairing token: " + view.token,
+                      "Expires UTC: " + time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(view.expires))]
+        if view.owner is False:
+            lines += ["", "R: issue a new code (restarts management service)."]
+        start = view.page * DIAGNOSTIC_PAGE_LINES
+        lines += list(view.details[start:start + DIAGNOSTIC_PAGE_LINES])
+        if len(view.details) > DIAGNOSTIC_PAGE_LINES:
+            pages = (len(view.details) - 1) // DIAGNOSTIC_PAGE_LINES + 1
+            lines.append("Page %d/%d   N: next   P: previous" % (view.page + 1, pages))
+        lines += ["", "D: host and network diagnostics (10s refresh). B: return to owner setup."]
+        lines += ["", "This console provides no shell or default account."]
+        raw = CLEAR + ("\n".join(lines) + "\n").encode("ascii")
+        while raw:
+            raw = raw[os.write(self.output, raw):]
+
+    def key(self):
+        ready, _, _ = select.select([self.input], [], [], INTERVAL)
+        return os.read(self.input, 64) if ready else b""
+
+    def __exit__(self, *unused):
+        try:
+            self.verify()
+            os.write(self.output, CLEAR)
+        finally:
+            if self.saved is not None:
+                termios.tcsetattr(self.input, termios.TCSAFLUSH, self.saved)
+
+
+def restart_control():
+    result = subprocess.run(RESTART, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL, timeout=5, cwd="/",
+                            env={"PATH": "/usr/bin:/bin", "LANG": "C"}, check=False)
+    return result.returncode == 0
+
+
+def diagnostics_module():
+    import importlib.util
+    sys.dont_write_bytecode = True
+    source = Path(__file__).resolve().with_name("dotger_network_diagnostics.py")
+    spec = importlib.util.spec_from_file_location("dotger_network_diagnostics", source)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def network_diagnostics():
+    module = diagnostics_module()
+    report = module.local_status(Files(control_uid=0), console_view=True)
+    return tuple(module.status_lines(report, console_view=True))
+
+
+def status_command(as_json):
+    module = diagnostics_module()
+    report = module.local_status(Files(control_uid=0))
+    if as_json:
+        import json
+        json.dump(report, sys.stdout, separators=(",", ":"), allow_nan=False)
+        print()
+    else:
+        print("\n".join(module.status_lines(report)))
+    return 0 if report["result"] == "observed" else 2
+
+
+def run(files, terminal, stop, restart=restart_control, diagnose=network_diagnostics):
+    previous = None
+    last_restart = -float("inf")
+    renewing, old_digest, renewal_until = False, "", 0.0
+    token_deadlines = TokenDeadlines()
+    diagnostic_view = None
+    last_diagnosis = -float("inf")
+    with terminal:
+        while not stop():
+            # Do not reread SQLite, certificates or pairing material while a
+            # diagnostics page is visible. B always triggers a fresh observation.
+            view = diagnostic_view if diagnostic_view is not None else observe(files)
+            mono = time.monotonic()
+            if view.token:
+                digest = hashlib.sha256(view.token.encode()).hexdigest()
+                if token_deadlines.expired(digest, view.expires, mono, time.time()):
+                    view = View("expired", view.url, view.fingerprint, owner=False)
+            else:
+                digest = ""
+            if renewing and diagnostic_view is None:
+                if view.owner is True or (digest and digest != old_digest):
+                    renewing = False
+                elif mono >= renewal_until:
+                    view = View("renew-failed", view.url, view.fingerprint, owner=view.owner)
+                else:
+                    view = View("renewing", view.url, view.fingerprint)
+            if view != previous:
+                terminal.write(view)
+                previous = view
+            key = terminal.key()
+            if key in (b"d", b"D") and mono - last_diagnosis >= 10:
+                # Clear the token before querying. Never log command output or
+                # interpret local device names as terminal escape sequences.
+                view = View("diagnostics", view.url, view.fingerprint)
+                previous = None
+                terminal.write(view)
+                last_diagnosis = mono
+                try:
+                    details = diagnose()
+                    if (type(details) is not tuple or len(details) > 128
+                            or any(type(line) is not str or len(line) > 2048
+                                   or any(not 32 <= ord(c) < 127 for c in line) for line in details)):
+                        raise Unsafe("INVALID_DIAGNOSTIC_OUTPUT")
+                except (ImportError, OSError, ValueError, subprocess.SubprocessError):
+                    details = ("Network observations unavailable. No configuration changes were requested.",)
+                import textwrap
+                details = tuple(row for line in details for row in textwrap.wrap(line, width=78))
+                diagnostic_view = View("diagnostics", view.url, view.fingerprint, details=details)
+                terminal.write(diagnostic_view)
+                previous = diagnostic_view
+                continue
+            if key in (b"b", b"B") and diagnostic_view is not None:
+                diagnostic_view = None
+                previous = None
+                continue
+            if diagnostic_view is not None:
+                if key in (b"n", b"N") and (view.page + 1) * DIAGNOSTIC_PAGE_LINES < len(view.details):
+                    diagnostic_view = replace(view, page=view.page + 1)
+                elif key in (b"p", b"P") and view.page:
+                    diagnostic_view = replace(view, page=view.page - 1)
+                continue
+            if key in (b"r", b"R") and view.owner is False and mono - last_restart >= 30:
+                # Erase before scheduling the fixed service restart. Never echo
+                # keystrokes or let subprocess output inherit the terminal/logs.
+                last_restart = mono
+                old_digest = digest
+                terminal.write(View("renewing", view.url, view.fingerprint))
+                previous = None
+                renewing, renewal_until = True, mono + 30
+                try:
+                    if not restart():
+                        renewal_until = mono
+                except (OSError, subprocess.SubprocessError):
+                    renewal_until = mono
+
+
+def main():
+    arguments = sys.argv[1:]
+    status = arguments in (["--status"], ["--status", "--json"])
+    selected = TTY_PATH
+    if arguments and not status:
+        if len(arguments) != 2 or arguments[0] != "--tty" or arguments[1] not in ("/dev/tty1", "/dev/ttyS0"):
+            return 1
+        selected = arguments[1]
+    if sys.platform != "linux" or os.geteuid() != 0:
+        return 1
+    import resource
+    resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+    if status:
+        # Never enter owner setup, open SQLite, renew a code, or alter the TTY.
+        try:
+            return status_command("--json" in arguments)
+        except (ImportError, OSError, ValueError, TypeError, KeyboardInterrupt, subprocess.SubprocessError):
+            return 1
+    stopped = False
+
+    def shutdown(*unused):
+        nonlocal stopped
+        stopped = True
+
+    for number in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(number, shutdown)
+    try:
+        run(Files(), Terminal(selected), lambda: stopped)
+        return 0
+    except BaseException:
+        # No traceback, stderr, journald output, token value, or sensitive path.
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

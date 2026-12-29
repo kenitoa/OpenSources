@@ -1,0 +1,25 @@
+[Unit]
+Description=Authenticate the development Dotger installer medium
+After=local-fs.target systemd-udev-settle.service
+# Stop the broker before releasing the payload, ahead of generic mount teardown.
+After=run-dotger\x2dinstaller-payload.mount
+Wants=systemd-udev-settle.service
+Before=dotger-installerd.service dotger-installer-console.service
+ConditionPathExists=/etc/dotger-installer/media-policy.json
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+UMask=0077
+ExecStart=/usr/bin/python3 /usr/local/lib/dotger-installer/scripts/installer-media/live.py prepare
+ExecStopPost=/usr/bin/python3 /usr/local/lib/dotger-installer/scripts/installer-media/live.py release-payload
+TimeoutStartSec=30min
+TimeoutStopSec=25s
+StandardOutput=journal+console
+StandardError=journal+console
+NoNewPrivileges=yes
+# The authenticated read-only payload mount must be visible to the later
+# broker unit. Filesystem namespace hardening here would hide that mount.
+
+[Install]
+WantedBy=multi-user.target

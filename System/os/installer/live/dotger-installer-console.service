@@ -1,0 +1,30 @@
+[Unit]
+Description=Keyboard-only Dotger installer console
+Requires=dotger-installerd.service
+After=dotger-installerd.service
+Conflicts=getty@tty1.service
+
+[Service]
+Type=simple
+User=dotger-installer
+Group=dotger-installer
+ExecStart=/usr/bin/python3 /usr/local/lib/dotger-installer/scripts/installer-media/console.py --profile development-inventory --socket /run/dotger-installer/socket/installer.sock
+ExecStartPre=/usr/bin/python3 /usr/local/lib/dotger-installer/scripts/installer-media/live.py wait-socket
+Restart=always
+RestartSec=2
+SuccessExitStatus=78
+RestartPreventExitStatus=78
+StandardInput=tty
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+PrivateTmp=yes
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

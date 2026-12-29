@@ -1,0 +1,30 @@
+#!/bin/sh
+# Runs as fixed non-root service UID. Keys never enter the shared root image.
+set -eu
+umask 077
+identity=/data/system/identity
+[ -d "$identity" ] && [ ! -L "$identity" ] || exit 1
+certificate=$identity/tls.crt
+key=$identity/tls.key
+if [ -e "$certificate" ] || [ -e "$key" ]; then
+    [ -f "$certificate" ] && [ ! -L "$certificate" ] && [ -f "$key" ] && [ ! -L "$key" ] || exit 1
+    openssl x509 -in "$certificate" -noout >/dev/null
+    openssl pkey -in "$key" -check -noout >/dev/null
+    cert_public=$(openssl x509 -in "$certificate" -pubkey -noout | openssl pkey -pubin -outform DER | sha256sum)
+    key_public=$(openssl pkey -in "$key" -pubout -outform DER | sha256sum)
+    [ "$cert_public" = "$key_public" ] || exit 1
+    exit 0
+fi
+device=$(hostname)
+printf '%s' "$device" | grep -Eq '^[a-z0-9][a-z0-9-]{0,62}$' || exit 1
+temporary=$(mktemp -d "$identity/.tls-init.XXXXXX")
+trap 'rm -f -- "$temporary/tls.key" "$temporary/tls.crt"; rmdir -- "$temporary"' EXIT
+openssl req -new -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+    -keyout "$temporary/tls.key" -out "$temporary/tls.crt" -days 90 \
+    -subj "/CN=$device" -addext "subjectAltName=DNS:$device,DNS:$device.local,DNS:localhost,IP:127.0.0.1" \
+    -addext 'basicConstraints=critical,CA:FALSE' -addext 'keyUsage=digitalSignature' -addext 'extendedKeyUsage=serverAuth'
+chmod 0600 "$temporary/tls.key" "$temporary/tls.crt"
+# Non-replacing publication; a partial identity fails closed on next start.
+ln "$temporary/tls.key" "$key"
+ln "$temporary/tls.crt" "$certificate"
+sync -f "$identity"

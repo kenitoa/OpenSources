@@ -1,0 +1,7 @@
+DOTGER_NAME="Dotger OS"
+DOTGER_VERSION="0.1.0-dev"
+DOTGER_PROFILE="debian13-qemu-development"
+DOTGER_BASE="Debian 13 trixie"
+DOTGER_IMAGE_INPUT="20261017-2634"
+DOTGER_BOOT="UEFI OVMF"
+DOTGER_UPDATE_MODE="development writable root; signed A/B updates unavailable"

@@ -1,0 +1,38 @@
+[Unit]
+Description=Prepare installation-specific local management backup repository
+Requires=dotger-mount-state.service data.mount
+After=dotger-mount-state.service data.mount
+Before=dotger-control.service dotger-worker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=root
+Group=root
+UMask=0077
+ExecStartPre=+/usr/local/bin/dotger-bootcheck --policy /etc/dotger/boot-policy.json
+ExecStartPre=+/usr/local/libexec/dotger-data-guard --read-only
+ExecStart=/usr/local/libexec/dotger-backup-init
+TimeoutStartSec=90
+StandardOutput=null
+StandardError=journal
+LimitCORE=0
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_SETUID CAP_SETGID
+AmbientCapabilities=CAP_SETUID
+ReadWritePaths=/data /os-state
+ReadOnlyPaths=/data/system /data/runtime /data/privileged
+DevicePolicy=closed
+DeviceAllow=/dev/null rw
+RestrictAddressFamilies=AF_UNIX
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

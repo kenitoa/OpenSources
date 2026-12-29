@@ -1,0 +1,37 @@
+[Unit]
+Description=Dotger registered application recovery operator
+Requires=data.mount dotger-maintenance.service
+After=data.mount docker.service dotger-maintenance.service
+Before=dotger-hostd.service dotger-control.service dotger-worker.service
+BindsTo=data.mount
+ConditionPathExists=/etc/dotger/application-recovery.json
+
+[Service]
+Type=notify
+NotifyAccess=main
+User=root
+Group=dotger-control
+UMask=0077
+RuntimeDirectory=dotger-recovery
+RuntimeDirectoryMode=0750
+Environment=DOTGER_MAINTENANCE_DIR=/run/dotger-maintenance
+ExecStartPre=+/usr/bin/python3 /usr/local/lib/dotger/scripts/os-image/update_boot_guard.py
+ExecStartPre=+/usr/local/libexec/dotger-data-guard
+ExecStart=/usr/local/bin/dotger-backup application-serve --config /etc/dotger/application-recovery.json
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=150
+TimeoutStartSec=300
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ReadWritePaths=/data /run/dotger-recovery /run/dotger-maintenance
+RestrictAddressFamilies=AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

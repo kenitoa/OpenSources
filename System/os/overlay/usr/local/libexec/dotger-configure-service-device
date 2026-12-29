@@ -1,0 +1,14 @@
+#!/bin/sh
+# PrivateDevices also sets a cgroup device policy, which '+' cannot bypass.
+# Permit the root pre-start identity probe to read only this installation's DATA.
+# Main processes still have private /dev, no capabilities and an unprivileged UID.
+set -eu
+uuid=$(sed -n 's/^DATA_UUID=\([a-fA-F0-9-]*\)$/\1/p' /etc/dotger/install.conf)
+[ -n "$uuid" ]
+test -b "/dev/disk/by-uuid/$uuid"
+for service in dotger-control dotger-worker dotger-fleet dotger-agent; do
+  directory="/etc/systemd/system/$service.service.d"
+  install -d -m 0755 "$directory"
+  printf '[Service]\nDeviceAllow=/dev/disk/by-uuid/%s r\n' "$uuid" > "$directory/20-data-identity.conf"
+  chmod 0644 "$directory/20-data-identity.conf"
+done

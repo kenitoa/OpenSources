@@ -1,0 +1,14 @@
+[Unit]
+Description=Dotger ESP from verified boot disk
+DefaultDependencies=no
+Before=local-fs.target
+After=systemd-udev-settle.service
+
+[Mount]
+What=/run/dotger/ESP-device
+Where=/efi
+Type=vfat
+Options=rw,nodev,nosuid,noexec,umask=0077
+
+[Install]
+WantedBy=local-fs.target

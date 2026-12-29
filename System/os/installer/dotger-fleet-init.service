@@ -1,0 +1,38 @@
+[Unit]
+Description=Prepare installation-specific fleet manager storage
+Requires=dotger-mount-state.service data.mount dotger-firstboot-identity.service dotger-maintenance.service
+After=dotger-mount-state.service data.mount dotger-firstboot-identity.service dotger-maintenance.service
+Before=dotger-control.service dotger-fleet.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=root
+Group=root
+UMask=0077
+RuntimeDirectory=dotger-fleet
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
+ExecStart=/usr/local/libexec/dotger-fleet-init
+TimeoutStartSec=90
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ReadWritePaths=/data /run/dotger-fleet
+ReadOnlyPaths=/data/system/identity
+DevicePolicy=closed
+DeviceAllow=/dev/null rw
+RestrictAddressFamilies=AF_UNIX
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER
+StandardOutput=journal
+StandardError=journal
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

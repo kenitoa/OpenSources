@@ -1,0 +1,34 @@
+[Unit]
+Requires=dotger-maintenance.service dotger-application-recovery.service
+After=dotger-maintenance.service dotger-application-recovery.service
+Description=Dotger durable job worker
+Requires=data.mount dotger-hostd.service
+After=data.mount dotger-hostd.service dotger-control.service
+BindsTo=data.mount
+
+[Service]
+Environment=DOTGER_MAINTENANCE_DIR=/run/dotger-maintenance
+Type=simple
+User=dotger-control
+Group=dotger-control
+ExecStartPre=+/usr/local/libexec/dotger-data-guard
+ExecStart=/usr/local/bin/dotger-worker --data-dir /data/system --broker-endpoint unix:///run/dotger/hostd.sock
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+CapabilityBoundingSet=
+RestrictSUIDSGID=yes
+LockPersonality=yes
+ReadWritePaths=/data/system
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

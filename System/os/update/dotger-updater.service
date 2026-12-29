@@ -1,0 +1,25 @@
+[Unit]
+Description=Dotger root updater local typed RPC
+Requires=dotger-maintenance.service data.mount os\x2dstate.mount
+After=dotger-maintenance.service data.mount os\x2dstate.mount
+
+[Service]
+Type=simple
+User=root
+Group=root
+RuntimeDirectory=dotger-updater
+RuntimeDirectoryMode=0750
+ExecStartPre=/usr/bin/chown 0:991 /run/dotger-updater
+ExecStart=/opt/dotger-updater/bin/python /usr/local/lib/dotger/scripts/os-image/update_rpc.py serve
+Restart=on-failure
+RestartSec=3
+KillMode=control-group
+TimeoutStopSec=30
+UMask=0077
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+# Binding must observe PID1's actual mount namespace. ProtectSystem,
+# ProtectHome, PrivateTmp and other mount namespace options are incompatible.
+
+[Install]
+WantedBy=multi-user.target

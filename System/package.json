@@ -1,0 +1,29 @@
+{
+  "name": "dotger-os",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/web"
+  ],
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "overrides": {
+    "esbuild": "0.28.1"
+  },
+  "devDependencies": {
+    "eslint": "10.13.0"
+  },
+  "scripts": {
+    "lint": "npm run lint --workspace @dotger/web && node scripts/run-go.mjs vet ./apps/... ./internal/... ./services/... ./db/...",
+    "typecheck": "npm run typecheck --workspace @dotger/web",
+    "build": "npm run build --workspace @dotger/web && node scripts/build.mjs",
+    "start": "node scripts/start.mjs",
+    "dev": "npm run dev --workspace @dotger/web",
+    "bootstrap:go": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/bootstrap-go.ps1",
+    "usb:payload": "python -X utf8 scripts/release/payload.py",
+    "usb:inspect": "python -X utf8 scripts/release/usb_image.py inspect",
+    "usb:publish": "python -X utf8 scripts/release/publish.py"
+  }
+}

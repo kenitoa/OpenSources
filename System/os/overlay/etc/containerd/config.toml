@@ -1,0 +1,5 @@
+version = 2
+root = "/data/runtime/containerd"
+state = "/run/containerd"
+[grpc]
+  address = "/run/containerd/containerd.sock"

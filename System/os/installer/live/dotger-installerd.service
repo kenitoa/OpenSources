@@ -1,0 +1,22 @@
+[Unit]
+Description=Local development installer broker
+Requires=dotger-installer-prepare.service
+After=dotger-installer-prepare.service
+Before=dotger-installer-console.service
+
+[Service]
+Type=simple
+UMask=0077
+ExecStart=/usr/bin/python3 /usr/local/lib/dotger-installer/scripts/installer-media/live.py serve
+TimeoutStopSec=30min
+KillMode=mixed
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+PrivateTmp=yes
+ReadWritePaths=/run/dotger-installer
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

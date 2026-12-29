@@ -1,0 +1,14 @@
+[Unit]
+Description=Mount and verify Dotger installation state and DATA
+DefaultDependencies=no
+Requires=os\x2dstate.mount data.mount var.mount systemd-udev-trigger.service systemd-udev-settle.service
+After=systemd-remount-fs.service os\x2dstate.mount data.mount var.mount systemd-udev-trigger.service systemd-udev-settle.service
+Before=local-fs.target systemd-networkd.service systemd-resolved.service docker.service containerd.service dotger-hostd.service dotger-control.service dotger-worker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/libexec/dotger-mount-state
+
+[Install]
+WantedBy=local-fs.target

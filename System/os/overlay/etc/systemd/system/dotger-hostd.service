@@ -1,0 +1,33 @@
+[Unit]
+Requires=dotger-maintenance.service dotger-application-recovery.service
+After=dotger-maintenance.service dotger-application-recovery.service
+Description=Dotger restricted privileged host broker
+Requires=data.mount
+After=data.mount docker.service
+BindsTo=data.mount
+
+[Service]
+Environment=DOTGER_MAINTENANCE_DIR=/run/dotger-maintenance
+Type=simple
+User=root
+Group=dotger-control
+RuntimeDirectory=dotger
+RuntimeDirectoryMode=0750
+EnvironmentFile=/etc/dotger/service.env
+ExecStartPre=+/usr/local/libexec/dotger-data-guard
+ExecStart=/usr/local/bin/dotger-hostd --socket /run/dotger/hostd.sock --allowed-uids ${DOTGER_CONTROL_UID} --docker-socket /var/run/docker.sock --data-dir /data/privileged/hostd --allowed-registries docker.io,ghcr.io --operation-timeout 120s
+Restart=on-failure
+RestartSec=3
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ReadWritePaths=/data/privileged/hostd /run/dotger
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

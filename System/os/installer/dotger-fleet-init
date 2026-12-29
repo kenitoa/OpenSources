@@ -1,0 +1,395 @@
+#!/usr/bin/python3
+"""Create fixed manager storage and runtime configuration after boot/DATA gates."""
+from contextlib import contextmanager
+import ctypes
+import errno
+import json
+import os
+from pathlib import Path
+import re
+import stat
+import subprocess
+import sys
+import uuid
+
+UID = 991
+ENVIRONMENT = (b"DOTGER_FLEET_LISTEN=0.0.0.0:9443\n"
+               b"DOTGER_FLEET_TLS_CERT=/data/system/identity/tls.crt\n"
+               b"DOTGER_FLEET_TLS_KEY=/data/system/identity/tls.key\n")
+
+
+def strict_json(raw):
+    def pairs(items):
+        result = {}
+        for key, value in items:
+            if key in result: raise Attention("DUPLICATE_JSON")
+            result[key] = value
+        return result
+    def constant(value): raise Attention("NONFINITE_JSON")
+    try:
+        return json.loads(raw, object_pairs_hook=pairs, parse_constant=constant)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        raise Attention("INVALID_STARTUP_JOURNAL") from None
+
+
+class Attention(ValueError):
+    pass
+
+
+def rename_noreplace(source_fd, source, target_fd, target):
+    try:
+        function = ctypes.CDLL(None, use_errno=True).renameat2
+    except AttributeError:
+        raise Attention("LINUX_NOREPLACE_RENAME_REQUIRED") from None
+    function.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint)
+    function.restype = ctypes.c_int
+    if function(source_fd, source.encode("ascii"), target_fd, target.encode("ascii"), 1):
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error))
+
+
+def gate():
+    for command in (("/usr/local/bin/dotger-bootcheck", "--policy", "/etc/dotger/boot-policy.json"),
+                    ("/usr/local/libexec/dotger-data-guard", "--read-only")):
+        try:
+            result = subprocess.run(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                    stderr=subprocess.DEVNULL, timeout=15, cwd="/",
+                                    env={"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C"})
+        except (OSError, subprocess.TimeoutExpired):
+            raise Attention("STARTUP_GATE_DENIED") from None
+        if result.returncode:
+            raise Attention("STARTUP_GATE_DENIED")
+
+
+class Provisioner:
+    def __init__(self, root=Path("/"), uid=UID, startup_gate=gate):
+        # In-process test seam only: no path/UID override through CLI or env.
+        self.root, self.uid, self.startup_gate = Path(root), uid, startup_gate
+
+    @staticmethod
+    def directory_info(info, owner, private=False):
+        if (not stat.S_ISDIR(info.st_mode) or info.st_uid != owner or info.st_gid != owner
+                or info.st_mode & 0o022 or (private and stat.S_IMODE(info.st_mode) != 0o700)):
+            raise Attention("UNTRUSTED_DIRECTORY_PRESERVED")
+
+    @staticmethod
+    def file_info(info, owner):
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != owner or info.st_gid != owner
+                or info.st_nlink != 1 or stat.S_IMODE(info.st_mode) != 0o600):
+            raise Attention("UNTRUSTED_FILE_PRESERVED")
+
+    @contextmanager
+    def directory(self, components):
+        descriptors = []
+        try:
+            descriptor = os.open(self.root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            descriptors.append(descriptor)
+            self.directory_info(os.fstat(descriptor), 0)
+            for name, owner, private in components:
+                descriptor = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=descriptor)
+                descriptors.append(descriptor)
+                self.directory_info(os.fstat(descriptor), owner, private)
+            yield descriptor
+        except OSError:
+            raise Attention("UNTRUSTED_DIRECTORY_PRESERVED") from None
+        finally:
+            for descriptor in reversed(descriptors): os.close(descriptor)
+
+    def identity(self, system):
+        try:
+            descriptor = os.open("identity", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=system)
+        except OSError:
+            raise Attention("IDENTITY_NOT_READY") from None
+        try:
+            self.directory_info(os.fstat(descriptor), self.uid, True)
+            for name in ("tls.crt", "tls.key"):
+                file = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=descriptor)
+                try:
+                    self.file_info(os.fstat(file), self.uid)
+                    if not 0 < os.fstat(file).st_size <= 65536:
+                        raise Attention("IDENTITY_FILE_INVALID")
+                finally:
+                    os.close(file)
+        except OSError:
+            raise Attention("IDENTITY_NOT_READY") from None
+        finally:
+            os.close(descriptor)
+
+    @staticmethod
+    def root_json(directory, name, maximum, modes):
+        descriptor = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+        try:
+            before = os.fstat(descriptor)
+            if (not stat.S_ISREG(before.st_mode) or before.st_uid != 0 or before.st_gid != 0 or before.st_nlink != 1
+                    or stat.S_IMODE(before.st_mode) not in modes or not 0 < before.st_size <= maximum):
+                raise Attention("UNTRUSTED_STARTUP_JOURNAL")
+            raw = os.read(descriptor, maximum + 1)
+            after = os.fstat(descriptor)
+            if len(raw) != before.st_size or (before.st_ino, before.st_size, before.st_mtime_ns, before.st_ctime_ns) != (
+                    after.st_ino, after.st_size, after.st_mtime_ns, after.st_ctime_ns):
+                raise Attention("STARTUP_JOURNAL_CHANGED")
+            value = strict_json(raw)
+            if not isinstance(value, dict): raise Attention("INVALID_STARTUP_JOURNAL")
+            return value
+        finally:
+            os.close(descriptor)
+
+    def resume_state(self, directory):
+        marker = self.root_json(directory, "pending.json", 4096, (0o644,))
+        expected = {"schemaVersion", "transactionId", "phase", "createdAt", "drainedAt"}
+        if (set(marker) != expected or type(marker["schemaVersion"]) is not int or marker["schemaVersion"] != 1
+                or marker["phase"] != "DRAINED" or not isinstance(marker["transactionId"], str)
+                or not re.fullmatch(r"[a-f0-9]{32}", marker["transactionId"])
+                or any(type(marker[key]) is not int or marker[key] < 0 for key in ("createdAt", "drainedAt"))
+                or marker["drainedAt"] < marker["createdAt"]):
+            raise Attention("MAINTENANCE_ACTIVE")
+        with self.directory((("os-state", 0, False),)) as state:
+            journal = self.root_json(state, "pending-update.json", 65536, (0o600,))
+        if (type(journal.get("schemaVersion")) is not int or journal["schemaVersion"] != 1
+                or journal.get("transactionId") != "update_" + marker["transactionId"]
+                or journal.get("phase") not in ("WRITE_INTENT", "PREPARED", "ARM_INTENT", "ARMED", "BLESSED", "ABORTED", "ROLLED_BACK")
+                or type(journal.get("dataEpoch")) is not int or journal["dataEpoch"] < 1
+                or journal.get("sourceSlot") not in ("A", "B") or journal.get("targetSlot") not in ("A", "B")
+                or journal["sourceSlot"] == journal["targetSlot"]
+                or any(not isinstance(journal.get(key), str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", journal[key])
+                       for key in ("release", "sourceRelease"))
+                or not isinstance(journal.get("rootHash"), str) or not re.fullmatch(r"[a-f0-9]{64}", journal["rootHash"])
+                or (journal["phase"] == "ARMED" and journal.get("bootArmed") is not True)):
+            raise Attention("MATCHING_ARMED_UPDATE_REQUIRED")
+        with self.directory((("etc", 0, False), ("dotger", 0, False))) as config:
+            policy = self.root_json(config, "boot-policy.json", 4096, (0o600, 0o644))
+        with self.directory((("proc", 0, False),)) as proc:
+            descriptor = os.open("cmdline", os.O_RDONLY | os.O_NOFOLLOW, dir_fd=proc)
+            try:
+                try: raw = os.read(descriptor, 4097).decode("ascii")
+                except UnicodeDecodeError: raise Attention("INVALID_BOOT_CONTEXT") from None
+            finally: os.close(descriptor)
+        if len(raw) > 4096: raise Attention("INVALID_BOOT_CONTEXT")
+        boot = {}
+        for item in raw.split():
+            key, _, value = item.partition("=")
+            if key in ("root", "dotger.slot", "dotger.roothash"):
+                if key in boot: raise Attention("AMBIGUOUS_BOOT_CONTEXT")
+                boot[key] = value
+        slot = boot.get("dotger.slot")
+        if (boot.get("root") != "dotger" or slot not in ("A", "B")
+                or not re.fullmatch(r"[a-f0-9]{64}", boot.get("dotger.roothash", ""))
+                or type(policy.get("epoch")) is not int or policy["epoch"] != journal["dataEpoch"]):
+            raise Attention("BOOT_UPDATE_CONTEXT_MISMATCH")
+        if slot == journal["targetSlot"]:
+            if (journal["phase"] not in ("ARM_INTENT", "ARMED", "BLESSED")
+                    or policy.get("release") != journal["release"] or boot["dotger.roothash"] != journal["rootHash"]):
+                raise Attention("TARGET_UPDATE_CONTEXT_MISMATCH")
+        else:
+            with self.directory((("os-state", 0, False),)) as state:
+                current = self.root_json(state, "current-release.json", 65536, (0o600,))
+            if (slot != journal["sourceSlot"] or policy.get("release") != journal["sourceRelease"]
+                    or current.get("accepted") is not True or current.get("slot") != slot
+                    or current.get("release") != policy.get("release")
+                    or type(current.get("dataEpoch")) is not int or current["dataEpoch"] != journal["dataEpoch"]
+                    or type(current.get("minimumGate")) is not int or current["minimumGate"] < 2
+                    or current.get("rootHash") != boot["dotger.roothash"]):
+                raise Attention("SOURCE_UPDATE_CONTEXT_MISMATCH")
+        if self.root_json(directory, "pending.json", 4096, (0o644,)) != marker:
+            raise Attention("MAINTENANCE_MARKER_CHANGED")
+        return marker["transactionId"]
+
+    def complete_existing_fleet(self, system):
+        directory = os.open("fleet", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=system)
+        descriptors = []
+        try:
+            self.directory_info(os.fstat(directory), self.uid, True)
+            database = os.open("fleet.db", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+            descriptors.append(database); info = os.fstat(database); self.file_info(info, self.uid)
+            header = os.pread(database, 100, 0)
+            page_size = int.from_bytes(header[16:18], "big") if len(header) == 100 else 0
+            if page_size == 1: page_size = 65536
+            if (len(header) != 100 or header[:16] != b"SQLite format 3\0" or page_size < 512
+                    or page_size > 65536 or page_size & (page_size - 1) or info.st_size < page_size
+                    or info.st_size % page_size or header[18] not in (1, 2) or header[19] not in (1, 2)):
+                raise Attention("EXISTING_FLEET_DATABASE_INVALID")
+            # WAL recovery belongs to the existing Go SQLite store. Do not
+            # ignore a WAL via immutable mode, checkpoint it, or write SQL here.
+            for name in ("fleet.db-wal", "fleet.db-shm"):
+                try: sidecar = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+                except FileNotFoundError: continue
+                try: self.file_info(os.fstat(sidecar), self.uid)
+                finally: os.close(sidecar)
+            authority = os.open("authority", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=directory)
+            descriptors.append(authority); self.directory_info(os.fstat(authority), self.uid, True)
+            keys = []
+            for name in ("device-ca.key", "device-ca.pem"):
+                descriptor = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=authority)
+                descriptors.append(descriptor); self.file_info(os.fstat(descriptor), self.uid)
+                if not 0 < os.fstat(descriptor).st_size <= 16384: raise Attention("EXISTING_AUTHORITY_INVALID")
+                keys.append(descriptor)
+            def public(arguments, *, descriptor=None, raw=None):
+                result = subprocess.run(("/usr/bin/openssl", *arguments), input=raw, stdout=subprocess.PIPE,
+                                        stderr=subprocess.DEVNULL, timeout=5, pass_fds=(() if descriptor is None else (descriptor,)),
+                                        cwd="/", env={"PATH": "/usr/bin:/bin", "LANG": "C"})
+                if result.returncode or len(result.stdout) > 16384: raise Attention("EXISTING_AUTHORITY_INVALID")
+                return result.stdout
+            private_public = public(("pkey", "-in", "/proc/self/fd/" + str(keys[0]), "-pubout", "-outform", "DER"), descriptor=keys[0])
+            cert_public = public(("x509", "-in", "/proc/self/fd/" + str(keys[1]), "-pubkey", "-noout"), descriptor=keys[1])
+            cert_der = public(("pkey", "-pubin", "-outform", "DER"), raw=cert_public)
+            if not private_public or private_public != cert_der: raise Attention("EXISTING_AUTHORITY_PAIR_MISMATCH")
+        except (OSError, subprocess.TimeoutExpired):
+            raise Attention("COMPLETE_EXISTING_FLEET_REQUIRED") from None
+        finally:
+            for descriptor in reversed(descriptors): os.close(descriptor)
+            os.close(directory)
+
+    def environment(self, runtime):
+        try:
+            descriptor = os.open("fleet.env", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=runtime)
+        except FileNotFoundError:
+            return False
+        except OSError:
+            raise Attention("UNTRUSTED_ENVIRONMENT_PRESERVED") from None
+        try:
+            self.file_info(os.fstat(descriptor), 0)
+            if os.fstat(descriptor).st_size != len(ENVIRONMENT) or os.read(descriptor, len(ENVIRONMENT) + 1) != ENVIRONMENT:
+                raise Attention("EXISTING_ENVIRONMENT_CHANGED")
+            return True
+        finally:
+            os.close(descriptor)
+
+    def fleet_directory(self, data, system):
+        try:
+            descriptor = os.open("fleet", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=system)
+        except FileNotFoundError:
+            descriptor = None
+        except OSError:
+            raise Attention("UNTRUSTED_FLEET_DIRECTORY_PRESERVED") from None
+        if descriptor is not None:
+            try:
+                self.directory_info(os.fstat(descriptor), self.uid, True)
+                empty = not os.listdir(descriptor)
+            finally:
+                os.close(descriptor)
+            return empty
+        if os.fstat(data).st_dev != os.fstat(system).st_dev:
+            raise Attention("SAME_DATA_FILESYSTEM_REQUIRED")
+        # DATA's root-owned parent cannot be renamed by UID991. Acquire a fresh
+        # inode HERE, hold its FD through chown, then publish without replacing
+        # any leaf inside the UID991-owned system directory.
+        temporary = ".fleet-init-" + uuid.uuid4().hex
+        os.mkdir(temporary, 0o700, dir_fd=data)
+        descriptor = os.open(temporary, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=data)
+        published = False
+        empty = True
+        try:
+            self.directory_info(os.fstat(descriptor), 0, True)
+            os.fchown(descriptor, self.uid, self.uid); os.fchmod(descriptor, 0o700); os.fsync(descriptor)
+            try:
+                rename_noreplace(data, temporary, system, "fleet")
+                published = True
+                os.fsync(data); os.fsync(system)
+            except OSError as exc:
+                if exc.errno != errno.EEXIST: raise
+                # A concurrently supplied leaf is validated, never replaced or
+                # chowned. Unknown root-owned leaves therefore remain intact.
+                existing = os.open("fleet", os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=system)
+                try:
+                    self.directory_info(os.fstat(existing), self.uid, True)
+                    empty = not os.listdir(existing)
+                finally: os.close(existing)
+            self.directory_info(os.fstat(descriptor), self.uid, True)
+        finally:
+            if not published:
+                try:
+                    observed = os.stat(temporary, dir_fd=data, follow_symlinks=False)
+                    held = os.fstat(descriptor)
+                    if (observed.st_dev, observed.st_ino) == (held.st_dev, held.st_ino):
+                        os.rmdir(temporary, dir_fd=data)  # Own empty staging only.
+                        os.fsync(data)
+                except FileNotFoundError:
+                    pass  # No owned temporary remains to clean up.
+                except OSError:
+                    raise Attention("STAGING_CLEANUP_NEEDS_ATTENTION") from None
+            os.close(descriptor)
+        return empty
+
+    def publish_environment(self, runtime):
+        temporary = ".fleet-env-" + uuid.uuid4().hex + ".tmp"
+        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=runtime)
+        published = False
+        try:
+            os.fchown(descriptor, 0, 0); os.fchmod(descriptor, 0o600)
+            with os.fdopen(descriptor, "wb", closefd=False) as stream:
+                stream.write(ENVIRONMENT); stream.flush(); os.fsync(descriptor)
+            # Our root-controlled runtime directory and exclusive lock protect
+            # this publication. Never replace any pre-existing env, even a
+            # matching one discovered after the initial preflight.
+            if self.environment(runtime):
+                return
+            os.rename(temporary, "fleet.env", src_dir_fd=runtime, dst_dir_fd=runtime)
+            published = True
+            os.fsync(runtime)
+        finally:
+            os.close(descriptor)
+            if not published:
+                os.unlink(temporary, dir_fd=runtime)  # Only our exclusive fresh temp.
+
+    @contextmanager
+    def admission(self):
+        import fcntl
+        with self.directory((("run", 0, False), ("dotger-maintenance", 0, False))) as directory:
+            descriptor = os.open("admission.lock", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+            try:
+                info = os.fstat(descriptor)
+                if (not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_gid != 0
+                        or info.st_nlink != 1 or stat.S_IMODE(info.st_mode) != 0o644):
+                    raise Attention("UNTRUSTED_ADMISSION_LOCK")
+                try:
+                    fcntl.flock(descriptor, fcntl.LOCK_SH | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    raise Attention("MAINTENANCE_ACTIVE") from None
+                try:
+                    os.stat("pending.json", dir_fd=directory, follow_symlinks=False)
+                except FileNotFoundError:
+                    resume = None
+                else:
+                    resume = self.resume_state(directory)
+                yield resume
+            finally:
+                os.close(descriptor)
+
+    def bootstrap(self):
+        self.startup_gate()  # No mkdir, lock or env write before BOTH gates pass.
+        import fcntl
+        with self.admission() as resume, self.directory((("data", 0, False),)) as data, self.directory((("data", 0, False), ("system", self.uid, True))) as system:
+            self.identity(system)
+            with self.directory((("run", 0, False), ("dotger-fleet", 0, True))) as runtime:
+                lock = os.open(".fleet-init.lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600, dir_fd=runtime)
+                try:
+                    self.file_info(os.fstat(lock), 0)
+                    if os.fstat(lock).st_size:
+                        raise Attention("UNKNOWN_LOCK_CONTENT_PRESERVED")
+                    try:
+                        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    except BlockingIOError:
+                        raise Attention("FLEET_INIT_ALREADY_RUNNING") from None
+                    existing_env = self.environment(runtime)
+                    if resume is not None or not self.fleet_directory(data, system):
+                        self.complete_existing_fleet(system)
+                    if not existing_env: self.publish_environment(runtime)
+                    if not self.environment(runtime): raise Attention("ENVIRONMENT_READBACK_FAILED")
+                finally:
+                    os.close(lock)
+        return {"state": "MANAGER_STORAGE_READY", "listener": "0.0.0.0:9443", "agentEnrollment": "owner_required",
+                "startupMode": "initialize_or_validate" if resume is None else "existing_runtime_only"}
+
+
+def main():
+    if len(sys.argv) != 1 or os.geteuid() != 0 or os.getegid() != 0:
+        raise SystemExit("FIXED_ROOT_ONLY_HELPER")
+    try:
+        print(json.dumps(Provisioner().bootstrap(), sort_keys=True))
+    except (Attention, OSError):
+        # Do not reveal identity, filesystem contents, credentials or raw errors.
+        print('{"state":"FLEET_INIT_NEEDS_ATTENTION"}', file=sys.stderr)
+        raise SystemExit(1) from None
+
+
+if __name__ == "__main__": main()

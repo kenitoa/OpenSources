@@ -1,0 +1,14 @@
+[Unit]
+Description=Dotger installation state from verified boot disk
+DefaultDependencies=no
+Before=local-fs.target data.mount
+After=systemd-udev-settle.service
+
+[Mount]
+What=/run/dotger/OS_STATE-device
+Where=/os-state
+Type=ext4
+Options=rw,nodev,nosuid,noexec
+
+[Install]
+WantedBy=local-fs.target

@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "profile": "development-inventory",
+  "sourceDateEpoch": 1792278000,
+  "kernelVersion": "REPLACE_WITH_EXACT_DEBIAN_KERNEL_VERSION",
+  "liveRoot": "/PRIVATE/clean-live-root",
+  "liveRootSha256": "REPLACE_WITH_INSPECTED_TREE_SHA256",
+  "implementationSha256": "REPLACE_WITH_INSPECTED_IMPLEMENTATION_SHA256",
+  "kernel": {"path": "/PRIVATE/vmlinuz", "sha256": "REPLACE_WITH_SHA256"},
+  "initrd": {"path": "/PRIVATE/live-initrd.img", "sha256": "REPLACE_WITH_SHA256"},
+  "completeImage": "/PRIVATE/installer.raw",
+  "receipt": "/PRIVATE/installer.raw.installation.json",
+  "tools": {
+    "cp": "REPLACE_WITH_SHA256",
+    "mksquashfs": "REPLACE_WITH_SHA256",
+    "grub-mkstandalone": "REPLACE_WITH_SHA256",
+    "mkfs.vfat": "REPLACE_WITH_SHA256",
+    "mmd": "REPLACE_WITH_SHA256",
+    "mcopy": "REPLACE_WITH_SHA256",
+    "xorriso": "REPLACE_WITH_SHA256",
+    "lsinitramfs": "REPLACE_WITH_SHA256",
+    "openssl": "REPLACE_WITH_SHA256",
+    "veritysetup": "REPLACE_WITH_SHA256",
+    "sbverify": "REPLACE_WITH_SHA256"
+  }
+}

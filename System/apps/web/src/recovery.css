@@ -1,0 +1,103 @@
+.recovery-panel {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.recovery-panel .panel-header,
+.recovery-panel .panel-header h2 {
+  flex-wrap: wrap;
+}
+.recovery-panel .compose-form {
+  grid-template-columns: minmax(0, 1fr);
+}
+.recovery-panel .notice {
+  margin-bottom: 0;
+}
+.recovery-panel select {
+  max-width: 100%;
+}
+.recovery-stats {
+  display: grid;
+  gap: 1px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  margin: 0;
+  background: var(--line);
+  border-block: 1px solid var(--line);
+}
+.recovery-stats > div {
+  background: var(--panel-light);
+  padding: 16px 20px;
+}
+.recovery-stats dt,
+.recovery-panel summary,
+.recovery-hint {
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--muted);
+}
+.recovery-stats dd {
+  margin: 5px 0 0;
+  font-size: 13px;
+  color: var(--text);
+}
+.recovery-panel summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+.recovery-panel details {
+  padding: 14px 20px;
+  border-top: 1px solid var(--line);
+}
+.recovery-panel details .compose-form {
+  padding: 18px 0 0;
+}
+.recovery-panel .checkbox-field {
+  line-height: 1.7;
+}
+.recovery-panel .field {
+  min-width: 0;
+}
+.recovery-panel .button {
+  white-space: normal;
+}
+.recovery-panel .recovery-action {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.recovery-panel .recovery-action > p {
+  flex: 1 1 180px;
+}
+.recovery-readiness {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+  padding: 14px;
+  background: var(--panel-light);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.65;
+  word-break: keep-all;
+}
+.readiness-summary, .readiness-results {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.readiness-summary {
+  justify-content: space-between;
+  color: var(--accent);
+}
+.readiness-summary time { color: var(--muted); }
+.readiness-issue { color: #f4d79c; }
+.readiness-results {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.readiness-results .badge {
+  white-space: normal;
+  font-size: 11px;
+}

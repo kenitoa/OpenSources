@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "release": "EXAMPLE_RELEASE_NOT_INSTALLED",
+  "epoch": 1,
+  "osIntent": "/os-state/migration.json",
+  "dataIntent": "/data/.dotger-gate/migration.json",
+  "requireSecureBoot": true
+}

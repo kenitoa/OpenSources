@@ -1,0 +1,35 @@
+[Unit]
+Requires=dotger-maintenance.service
+After=dotger-maintenance.service
+Description=Dotger fleet device identity and outbound-agent API
+Requires=data.mount
+After=data.mount network-online.target
+BindsTo=data.mount
+
+[Service]
+Environment=DOTGER_MAINTENANCE_DIR=/run/dotger-maintenance
+Type=simple
+User=dotger-control
+Group=dotger-control
+EnvironmentFile=/etc/dotger/fleet.env
+ExecStartPre=+/usr/local/libexec/dotger-data-guard
+ExecStart=/usr/local/bin/dotger-fleet --listen ${DOTGER_FLEET_LISTEN} --db /data/system/fleet/fleet.db --authority-dir /data/system/fleet/authority --tls-cert ${DOTGER_FLEET_TLS_CERT} --tls-key ${DOTGER_FLEET_TLS_KEY}
+Restart=on-failure
+RestartSec=10
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+CapabilityBoundingSet=
+RestrictSUIDSGID=yes
+LockPersonality=yes
+ReadWritePaths=/data/system/fleet
+RestrictAddressFamilies=AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

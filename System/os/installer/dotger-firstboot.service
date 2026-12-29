@@ -1,0 +1,15 @@
+[Unit]
+Description=Verify this host and bless its first installed trial
+Requires=dotger-control.service docker.service efi.mount os\x2dstate.mount
+After=dotger-control.service docker.service efi.mount os\x2dstate.mount
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/dotger-firstboot
+TimeoutStartSec=210
+UMask=0077
+StandardOutput=journal+console
+StandardError=journal+console
+
+[Install]
+WantedBy=multi-user.target

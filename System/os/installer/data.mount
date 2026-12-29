@@ -1,0 +1,15 @@
+[Unit]
+Description=Dotger DATA from the verified boot disk
+DefaultDependencies=no
+Requires=os\x2dstate.mount
+After=os\x2dstate.mount
+Before=local-fs.target docker.service containerd.service dotger-hostd.service dotger-control.service
+
+[Mount]
+What=/run/dotger/DATA-device
+Where=/data
+Type=ext4
+Options=rw,nodev,nosuid
+
+[Install]
+WantedBy=local-fs.target

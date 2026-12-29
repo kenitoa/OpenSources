@@ -1,0 +1,45 @@
+[Unit]
+Description=Dotger local owner setup console on tty1
+Requires=dotger-mount-state.service data.mount
+Wants=dotger-control.service
+After=dotger-mount-state.service data.mount dotger-control.service
+Conflicts=getty@tty1.service
+ConditionPathExists=/dev/tty1
+
+[Service]
+Type=simple
+User=root
+Group=root
+ExecStartPre=+/usr/local/bin/dotger-bootcheck --policy /etc/dotger/boot-policy.json
+ExecStartPre=+/usr/local/libexec/dotger-data-guard --read-only
+ExecStart=/usr/local/libexec/dotger-console
+Restart=always
+RestartSec=2
+StandardInput=tty-force
+StandardOutput=tty
+StandardError=null
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+UMask=0077
+LimitCORE=0
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ReadOnlyPaths=/data /os-state
+DevicePolicy=closed
+DeviceAllow=/dev/tty1 rw
+DeviceAllow=/dev/tty rw
+DeviceAllow=/dev/null rw
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+CapabilityBoundingSet=~CAP_NET_ADMIN CAP_NET_RAW
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

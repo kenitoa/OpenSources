@@ -1,0 +1,23 @@
+[Unit]
+Description=Dotger local read-only recovery console
+After=systemd-vconsole-setup.service
+Conflicts=getty@tty1.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/libexec/dotger-recovery
+StandardInput=tty-force
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=yes
+# Bound the optional offline checker even on a damaged filesystem.
+LimitAS=512M
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,14 @@
+[Unit]
+Description=Dotger ephemeral system state
+DefaultDependencies=no
+After=systemd-remount-fs.service
+Before=local-fs.target
+
+[Mount]
+What=tmpfs
+Where=/var
+Type=tmpfs
+Options=rw,nodev,nosuid,mode=0755,size=512M
+
+[Install]
+WantedBy=local-fs.target

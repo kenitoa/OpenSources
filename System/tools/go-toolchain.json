@@ -1,0 +1,8 @@
+{
+  "version": "go1.27.2",
+  "url": "https://go.dev/dl/go1.27.2.windows-amd64.zip",
+  "sha256": "1314008898bd40df77af4b014f777f08873dbdfbcd3d92308728ee03304fe04f",
+  "bytes": 79008081,
+  "source": "https://go.dev/dl/?mode=json",
+  "verifiedAt": "2026-10-18"
+}
