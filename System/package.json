@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "workspaces": [
-    "apps/web"
+    "../Apps/web"
   ],
   "engines": {
     "node": ">=22.13.0"
@@ -18,10 +18,25 @@
   "scripts": {
     "lint": "npm run lint --workspace @dotger/web && node scripts/run-go.mjs vet ./apps/... ./internal/... ./services/... ./db/...",
     "typecheck": "npm run typecheck --workspace @dotger/web",
+    "test": "npm run test --workspace @dotger/web && node scripts/run-go.mjs test ./apps/... ./internal/... ./services/... ./db/...",
+    "test:browser": "node tests/browser/phase2.mjs && node tests/browser/monitoring.mjs",
     "build": "npm run build --workspace @dotger/web && node scripts/build.mjs",
+    "test:oskit": "python -m unittest discover -s scripts/oskit -p test_oskit.py -v",
+    "verify:research": "python ResearchData/OS_Research/tools/verify_research.py",
     "start": "node scripts/start.mjs",
     "dev": "npm run dev --workspace @dotger/web",
     "bootstrap:go": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/bootstrap-go.ps1",
+    "test:os-image": "python -m unittest discover -s scripts/os-image -p test_*.py -v",
+    "test:secureboot": "python -m unittest discover -s scripts/secureboot -p test_*.py -v",
+    "test:firmware-inventory": "python -W error::ResourceWarning -m unittest discover -s scripts/firmware-inventory -p test_*.py -v",
+    "test:installer-media": "python -m unittest discover -s scripts/installer-media -p test_*.py -v",
+    "test:installer-stream": "python -W error::ResourceWarning -m unittest discover -s scripts/installer-stream -p test_*.py -v",
+    "test:console": "python -W error::ResourceWarning -m unittest discover -s scripts/console -p test_*.py -v",
+    "test:backup-init": "python -W error::ResourceWarning -m unittest discover -s scripts/backup-init -p test_*.py -v",
+    "test:fleet-init": "python -W error::ResourceWarning -m unittest discover -s scripts/fleet-init -p test_*.py -v",
+    "test:acceptance": "python -X utf8 -W error::ResourceWarning -m unittest discover -s scripts/acceptance -p test_*.py -v",
+    "test:hardware-acceptance": "python -X utf8 -W error::ResourceWarning -m unittest discover -s scripts/hardware-acceptance -p test_*.py -v",
+    "test:release": "python -X utf8 -W error::ResourceWarning -m unittest discover -s scripts/release -p test_*.py -v",
     "usb:payload": "python -X utf8 scripts/release/payload.py",
     "usb:inspect": "python -X utf8 scripts/release/usb_image.py inspect",
     "usb:publish": "python -X utf8 scripts/release/publish.py"

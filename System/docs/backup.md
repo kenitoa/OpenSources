@@ -9,6 +9,8 @@ Web policies/jobs, automatic encrypted remote transfer, independent archive impo
 
 The executable `dotger-backup` now implements local encrypted snapshots of the management SQLite database and its original job payload vault key. It uses SQLite `VACUUM INTO` against a read-only source connection, checks integrity, foreign keys and the known immutable migration prefix, then authenticates and encrypts the result. It never copies a live main DB file directly. Docker volumes, image layers, hostd journals, TLS keys, Compose source files and firmware are outside this implemented archive scope.
 
+The detailed whole-product design is in `ResearchData/OS_Research/planning/16_automatic_backup_restore_specification.md`. That document distinguishes implemented management/web/offline-volume behavior from application-consistency adapters, provider acceptance and recovery activation work.
+
 ## Prepare explicit locations
 
 The operator creates three separate private locations: the existing source data directory, an empty repository, and a directory for the backup encryption key. On Linux, source/repository/key directories must be mode 0700 or stricter, and the key 0600 or stricter. Use a local filesystem supporting hard links and reliable fsync. Windows development requires a private user ACL; Go mode bits alone are insufficient. Network SQLite WAL, shared repository writers from several hosts, FAT and object storage are unsupported by this CLI.
@@ -28,7 +30,7 @@ Example configuration, with deployment-specific absolute paths supplied by the o
 
 The repository must not contain the source, and neither the source nor repository may contain the backup key. The original job vault key is included **inside the encrypted archive**. A separately generated backup key opens the archive; preserve an independent offline copy before relying on backups. This is distinct from the LUKS recovery key and Secure Boot signing keys. Losing all backup-key copies makes the archive unrecoverable. Copying a key next to the archive does not provide useful theft separation.
 
-Run the commands only after choosing your own backup paths and confirming the service account permissions.
+The examples below are documentation, not commands executed against the current development VM or its data:
 
 ```sh
 dotger-backup keygen --key-file /data/backup-identity/recovery.key
@@ -46,7 +48,7 @@ The format contains a versioned authenticated manifest, SQLite snapshot bytes an
 
 A private plaintext `.snapshot-*` temporarily exists during SQLite validation; it is removed on normal success/failure. An abrupt process or machine crash can leave private plaintext staging files and stale locks. Encrypt the repository filesystem (for example LUKS), exclude staging from remote replication, and diagnose remnants in Recovery before clearing them. This CLI never automatically breaks a stale lock or recursively sweeps staging files. Secure deletion on SSDs is not promised.
 
-Publication writes a private `.partial-*`, syncs the file, creates the final name using a no-replace hard link and syncs the repository directory on Linux. An interruption can leave a complete published archive even if the caller received an error; inspect and verify before retrying. Directory sync on Linux does not establish the same durability guarantee on Windows.
+Publication writes a private `.partial-*`, syncs the file, creates the final name using a no-replace hard link and syncs the repository directory on Linux. An interruption can leave a complete published archive even if the caller received an error; inspect and verify before retrying. Linux physical power-loss behavior still requires real filesystem/hardware tests. Windows tests establish file-level behavior and logical validation, not directory fsync durability.
 
 The default logical database limit is 64 MiB, configurable between 4 KiB and 256 MiB. The tool checks logical page size/count (including WAL) before copying and checks the resulting snapshot again. Concurrent DB growth can still require more temporary disk than the initial estimate; apply a filesystem quota and reserve capacity in production. Encryption uses bounded in-memory JSON, with several copies of the DB in memory. This initial management profile is unsuitable for Docker volumes or unbounded multi-gigabyte databases; benchmark memory and IO with the selected limit.
 
@@ -82,7 +84,7 @@ CapabilityBoundingSet=
 TimeoutStartSec=15min
 ```
 
-The read-only source SQLite connection can need existing WAL/SHM coordination files. The service therefore permits writes to the private `db` directory at the filesystem sandbox layer; SQLite opens the DB in `mode=ro` and the tool does not run migrations or writes against it. The vault directory/key/config remain read-only. Check Linux sandbox access with the actual service ownership, WAL and mount policy before enabling. Do not mount the source with `immutable=1` to bypass WAL coordination while writers run.
+The read-only source SQLite connection can need existing WAL/SHM coordination files. The service therefore permits writes to the private `db` directory at the filesystem sandbox layer; SQLite opens the DB in `mode=ro` and the tool does not run migrations or writes against it. The vault directory/key/config remain read-only. Test Linux sandbox access with the actual service ownership, WAL and mount policy before enabling. Do not mount the source with `immutable=1` to bypass WAL coordination while writers run.
 
 ```ini
 # /etc/systemd/system/dotger-backup.timer
@@ -109,11 +111,13 @@ This CLI does **not** stop services, change service configuration, replace `/dat
 
 Promotion is a separate operator-controlled maintenance procedure. Stop and fence the original control/worker, reconcile the original hostd journal and actual Docker state, inspect every unknown operation, and verify the detached restored accounts/projects/vault plus mount identity and release/data epoch. Recreate device/TLS credentials as required. Only after reviewing the evidence, move the review marker into a separate private evidence directory and switch the explicitly configured service data directory. Never remove `RESTORE_INCOMPLETE` to force startup or automatically erase markers. The later full Recovery activation workflow will coordinate these checks; this CLI does not perform the promotion. If promotion fails, stop the recovered services, preserve their state and restart the original source only after reconciliation. Never replay jobs whose Docker outcome is unknown simply because an old source DB says queued.
 
-Use an isolated directory and daemon to check restored accounts, project ownership, session revocation, quarantined jobs and access to the original vault. Record the recovery duration and backup age. Application databases and volumes need separate recovery procedures.
+For a drill, choose a detached directory and separate test daemon, validate expected accounts/projects and original vault decryption, confirm session revocation and job quarantine, record duration and backup age, and destroy only the explicit disposable drill target after review. A successful management drill does not restore application databases or volumes. Production RPO/RTO, offsite restore, Linux fault injection and actual service activation remain unverified.
 
-## References
+## Verification and sources
 
-[SQLite VACUUM INTO](https://www.sqlite.org/lang_vacuum.html), [SQLite online backup](https://www.sqlite.org/backup.html), [Go AES-GCM](https://pkg.go.dev/crypto/cipher#NewGCMWithRandomNonce), [Go HKDF](https://pkg.go.dev/crypto/hkdf), [Go rooted filesystem access](https://pkg.go.dev/os#Root). The source explains available mechanisms; product retention, path policy and restore sanitation are Dotger design decisions.
+`node scripts/run-go.mjs test -count=1 -v ./internal/backup ./apps/backup` tests real temporary WAL DB snapshots, original vault decryption, restored session/pairing revocation, queued/running quarantine, tamper/truncation/wrong-key rejection, no-overwrite boundaries, retention, schema/size gates, source-loss recovery, key preservation and scheduler exclusion. The Windows symlink test is skipped when the host lacks symlink privilege; it must run on Linux before production acceptance. No current `.runtime` data, VM or real backup repository is read by these tests.
+
+Primary documentation checked 2026-10-18: [SQLite VACUUM INTO](https://www.sqlite.org/lang_vacuum.html), [SQLite online backup](https://www.sqlite.org/backup.html), [Go AES-GCM](https://pkg.go.dev/crypto/cipher#NewGCMWithRandomNonce), [Go HKDF](https://pkg.go.dev/crypto/hkdf), [Go rooted filesystem access](https://pkg.go.dev/os#Root). The source explains available mechanisms; product retention, path policy and restore sanitation are Dotger design decisions.
 
 ## Backward-compatible detached restore
 

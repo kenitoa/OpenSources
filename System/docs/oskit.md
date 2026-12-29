@@ -6,9 +6,10 @@
 
 ```powershell
 python scripts/oskit/oskit.py layout --size-gib 64 --sector 4096
+python -m unittest discover -s scripts/oskit -p test_oskit.py -v
 ```
 
-레이아웃은 기존 설치기 명세와 동일한 1GiB ESP, 8GiB A/B 각각, 4GiB Recovery, 64MiB OS_STATE, 나머지 DATA다. 512e/4Kn을 지원한다.
+레이아웃은 기존 설치기 명세와 동일한 1GiB ESP, 8GiB A/B 각각, 4GiB Recovery, 64MiB OS_STATE, 나머지 DATA다. 512e/4Kn을 지원한다. 테스트는 실제 64/128GiB의 위치 계산과 GPT CRC를 검증하며, 파일 기록 시험은 명시적인 작은 시험 geometry를 사용한다. 대용량 운영 이미지를 만들거나 현재 VM을 수정하지 않는다.
 
 ## 컨테이너와 payload 기록
 
@@ -22,7 +23,7 @@ python scripts/oskit/oskit.py layout --size-gib 64 --sector 4096
 
 ## DATA gate
 
-`data-gate --os-intent <파일> --data-intent <파일> --release <id> --epoch <정수>`는 두 journal의 exact schema와 동일 transaction/state/epoch/release를 검사한다. committed 일치만 exit 0, prepared의 migration-only는 exit 10, 불일치·구버전·미지원 schema는 exit 20이다.
+`data-gate --os-intent <파일> --data-intent <파일> --release <id> --epoch <정수>`는 두 journal의 exact schema와 동일 transaction/state/epoch/release를 검사한다. committed 일치만 exit 0, prepared의 migration-only는 exit 10, 불일치·구버전·미지원 schema는 exit 20이다. 이 정책 함수는 구현됐지만 현재 mutable 개발 VM의 서비스 시작 앞에 설치되지 않았다. 두 journal의 crash-safe 생성·initrd root resolver·migration 실행 capability·gate 전에 Docker/SQLite가 열리지 않는 시스템 통합을 완료해야 실제 R2 보호가 된다.
 
 ## Secure Boot 관측
 
@@ -34,4 +35,8 @@ python scripts/oskit/oskit.py layout --size-gib 64 --sector 4096
 
 `requireSecureBoot=true`는 SecureBoot=1/SetupMode=0/AuditMode=0 관측을 필수로 한다. AuditMode가 없는 모델은 현재 이 엄격한 구현에서 차단되므로 별도 검토한 모델 프로필을 구현해야 한다. firmware 변수 관측만으로 서명 체인 전체를 인증하지 않는다.
 
-`os/profiles/immutable/`의 예시는 자동 설치되지 않는다. 실제 immutable root가 제공하는 release/epoch 정책과 root 전용 OS_STATE·DATA intent를 만든 뒤 Docker/containerd/control/worker/hostd 각각에 drop-in을 설치한다. Docker가 자체 restart policy로 DATA를 먼저 쓰지 않도록 Docker/containerd에도 gate를 반드시 연결한다. migration-only 상태에서는 일반 서비스가 시작되지 않는다. 마이그레이션 실행 권한은 별도의 정책이 필요하다.
+`os/profiles/immutable/`의 예시는 자동 설치되지 않는다. 실제 immutable root가 제공하는 release/epoch 정책과 root 전용 OS_STATE·DATA intent를 만든 뒤 Docker/containerd/control/worker/hostd 각각에 drop-in을 설치한다. Docker가 자체 restart policy로 DATA를 먼저 쓰지 않도록 Docker/containerd에도 gate를 반드시 연결한다. 현재 VM에는 이 예시·바이너리·drop-in을 배포하지 않았으며 기존 VM 인수 결과로 새 gate의 Linux 실기 통과를 주장하지 않는다. migration-only는 일반 서비스를 거부하는 상태일 뿐 migration 실행기를 자동으로 허용하지 않는다. 임의로 intent를 committed로 바꾸는 복구 버튼은 제공하지 않는다.
+
+## 운영 이미지의 남은 게이트
+
+물리 설치 UI와 block-device 안전 실행기, 서명된 live/root 이미지 생성, hardened manager/stub, initrd resolver, dm-verity 연결, LUKS 초기화, RAUC custom backend·ESP arm/health/bless, 독립 Recovery와 실제 정전·firmware 시험은 미완료다. 기존 94개 installer 및 112개 A/B 인수는 이 오프라인 도구 테스트로 합격 처리하지 않는다. 상세 계약은 [설치기](../ResearchData/OS_Research/planning/13_physical_installer_specification.md), [A/B](../ResearchData/OS_Research/planning/14_ab_update_specification.md), [Secure Boot](../ResearchData/OS_Research/planning/15_secure_boot_specification.md)를 따른다.

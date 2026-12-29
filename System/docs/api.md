@@ -1,6 +1,6 @@
 # Dotger control API — implemented alpha contract
 
-HTTPS is mandatory. The browser never receives a Docker socket or broker credential.
+Updated 2026-12-29 for the development build of `0.1.0-alpha.1`. HTTPS is mandatory. The browser never receives a Docker socket or broker credential.
 
 ## HTTP and browser security
 
@@ -113,4 +113,4 @@ Hostd reads return Docker-native container/image/network arrays and `{Volumes,Wa
 - Owner/admin `POST /api/v1/compose/preview` reviews a new project without creating it. Existing projects use the project-scoped route. Send a JSON object or a JSON string containing a supported YAML document. The normalized definition, change summary, port check, host memory and disk observations are documented in [Compose](compose-deployment.md). Resource limits express ceilings. A preview reserves no capacity.
 - `GET /api/v1/backup-repositories/{id}/readiness` and the `readiness` operation on `POST /api/v1/operations/recovery` return `{targetId,checkedAt,checks,issue?}` for an authorized, configured target. Application parameters contain `profileId` and optionally `setId`. The probe does not stop services or grant permission to restore.
 
-See [management backup](backup.md), [device management](fleet.md) and the [operations API](operations-api.md) for services that require separate configuration.
+See [management backup](backup.md), [device management](fleet.md) and [release scope](platform-upgrade-20261229.md) for the separately configured services and limitations.

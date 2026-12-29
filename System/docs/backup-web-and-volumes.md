@@ -83,16 +83,16 @@ Before offline work, enter the shared root maintenance gate, drain/stop manageme
 
 After exclusive admission, receipts are checked again. GNU tar streams numeric ownership, modes, ACL, xattrs, safe relative links and hardlinks into age. The complete archive is authenticated and structurally validated before no-replace publication. The archive contains an encrypted manifest specifying `stopped-consistent`; it does not claim an online application snapshot.
 
-The supported profile rejects traversal/absolute paths, duplicate members, children beneath symlinks, parent-traversing symlink targets, external hardlinks, device/FIFO entries, setuid/setgid, privileged security metadata and sparse formats. Unsupported objects fail the backup; they are not silently omitted as a success.
+The supported profile rejects traversal/absolute paths, duplicate members, children beneath symlinks, parent-traversing symlink targets, external hardlinks, device/FIFO entries, setuid/setgid, privileged security metadata and sparse formats. Unsupported objects fail the backup; they are not silently omitted as a success. Ordinary user xattrs and links are tested. Not every Linux filesystem object is supported.
 
 Restore requires the separately prepared, still-empty target and refuses the source. It authenticates the whole archive before writing, fsyncs `RESTORE_INCOMPLETE`, extracts with no replacement of old files, verifies again, writes `.dotger-volume-review.json`, calls syncfs and removes the incomplete marker after durable review evidence. Failure preserves the target for diagnosis; use a new target rather than erase its marker. The source stays unchanged. Review application behavior, compatible image/config revision and DATA epoch before any traffic switch. No restored application is automatically started.
 
 After all offline operations, resume the exact maintenance transaction, remove only masks created for this window and start necessary services. Pre-existing masks must be preserved. Keep restore review markers and evidence. Do not treat OS rollback as application-data rollback.
 
-## Scope and limitations
+## Verification and limits
 
-Provider S3/NAS authentication, WORM/remote retention, network-resume, PostgreSQL/MySQL application adapters, live quiescence automation, incremental/deduplicated engines, monthly retention tiers, physical power-loss, fleet backup and production RPO/RTO remain separate acceptance work.
+Tests cover real WAL snapshots, independent archive import, restored-policy disabling, CAS, scheduler consumption, role/CSRF checks, job idempotency, atomic fenced result/evidence, unknown-outcome reconciliation, archive escapes, unsafe link graphs, key preservation and truncated authenticated streams. The opt-in Linux test `DOTGER_TEST_OFFLINE_VOLUME=1 ... -run TestOfflineVolumeGNUtarAgeOwnershipXattrsAndNewTarget` exercises actual GNU tar, age, numeric UID/GID, modes, user xattrs and links in disposable paths. Real Docker prepare/export/new-target evidence is kept under `artifacts/evidence/phase3`.
 
-## References
+Provider S3/NAS authentication, WORM/remote retention, network-resume, PostgreSQL/MySQL application adapters, live quiescence automation, incremental/deduplicated engines, monthly retention tiers, physical power-loss, fleet backup and production RPO/RTO remain separate acceptance work. Linux fixture success is not physical-disk, application or remote-account acceptance.
 
-[rclone copyto](https://rclone.org/commands/rclone_copyto/), [age 1.3.2](https://pkg.go.dev/filippo.io/age@v1.3.2), [age license](https://github.com/FiloSottile/age/blob/v1.3.2/LICENSE), [packaged GNU tar manual](https://manpages.debian.org/trixie/tar/tar.1.en.html).
+Primary references checked 2026-10-18: [rclone copyto](https://rclone.org/commands/rclone_copyto/), [age 1.3.2](https://pkg.go.dev/filippo.io/age@v1.3.2), [age license](https://github.com/FiloSottile/age/blob/v1.3.2/LICENSE), [packaged GNU tar manual](https://manpages.debian.org/trixie/tar/tar.1.en.html). Source notes are in `ResearchData/OS_Research/sources/backup-restore`.

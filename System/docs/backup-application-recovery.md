@@ -40,8 +40,9 @@ use a child directory: for example, mount `/var/lib/postgresql/data` with
 `mysqld --datadir=/var/lib/mysql/data --event-scheduler=OFF`. Register that exact
 environment or command so restoration preserves the same layout. This is a
 profile compatibility requirement, not authorization to chown or migrate an
-existing database. Check the pinned image’s CPU ABI, bootstrap, actual ownership and
-representative permissions before adopting the profile.
+existing database. Test the pinned image's CPU ABI, bootstrap, actual ownership and
+representative permissions before adopting the profile. Current native drill
+results are recorded separately in [operations readiness](operations-readiness.md).
 
 Database profiles accept an optional `readiness` policy. Omitted or `"query"`
 preserves the socket `SELECT 1` policy, requiring exactly `1\n`. A MySQL image
@@ -52,9 +53,11 @@ that uses a temporary socket-only bootstrap server should explicitly register
 It does not publish a database port or establish remote network reachability.
 PostgreSQL rejects the MySQL-specific policy. The field is part of the profile
 digest; changing it requires reviewing the newly registered profile and its
-bound operations. Keep existing jobs unchanged.
-Confirm that bootstrap completes and that the application can access its own data.
-A failed import or witness check prevents a successful restore.
+bound operations rather than modifying an existing job. This source change is
+not included in the existing R2 ISO. Native MySQL backup/restore acceptance for
+the new binary remains unverified. Bootstrap completion and representative
+application checks remain a profile acceptance requirement. A failed import or
+witness check is not reported as a successful restore.
 
 Recovery uses Docker's explicit stop operation and confirms stopped state; the
 allowed `unless-stopped` policy preserves that manual stop across daemon restarts.
@@ -129,7 +132,7 @@ only during reviewed activation. Secret environment settings must use registered
 `{kind:"postgresql"|"mysql",database,username,credentialFile,checks:[{id,query}]}`.
 At least one deterministic business check is required per database, such as a
 row count plus an ordered business checksum appropriate to that application.
-Confirm that the restored application can perform its business operations.
+Schema restoration alone is not its business acceptance test.
 
 The root server registry is `{ "stateDir": <private job directory>, "profiles":
 [<application profile>, ...] }`, with up to 32 nonoverlapping profiles. The state
@@ -263,3 +266,17 @@ container identity, business witnesses and health are rechecked as applicable.
 Unknown writes are not replayed, archive/volume targets are not deleted, and
 another maintenance transaction cannot be resumed. A stale review or unresolved
 generation is refused. Restart the service after the recorded reconciliation.
+
+## Verification boundary
+
+`node scripts/run-go.mjs test -count=1 ./internal/backup ./apps/backup` includes
+Engine HTTP upgrade/exec stream fixtures, encrypted set independent-copy import,
+new-target restore, owner digest activation, changed business data rejection,
+unclean shutdown/external writer rejection, public-recipient catalog forgery
+rejection and activation rollback. Root Linux fixtures use disposable temporary
+paths for maintenance drain/cancellation, persistent unknown-job quarantine and
+operator CAS reconciliation. These protocol fixtures do not run real
+PostgreSQL/MySQL binaries. Real pinned database images and representative
+application permissions/data, service traffic switching and failure injection
+must be accepted separately on the intended host before an operational-ready
+claim.

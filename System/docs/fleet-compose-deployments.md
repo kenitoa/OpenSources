@@ -154,3 +154,22 @@ a fresh UID 991/mode 0700 directory, and update the root-owned catalog's
 `proofDirectory` before restarting. Preserve previous rollout evidence for its
 required retention period. This is an explicit operator provisioning action,
 not a remote command or automatic pruning policy.
+
+## Verification scope
+
+The Go suites cover manager signature and scope tampering, expired admission,
+source-hash substitution at the same sequence, idempotent queueing, lost Start
+ACK lookup, existing worker execution, actual health-state requirements,
+device/generation/actor rejection, runtime definition membership, durable proof
+publication, bounded repeated observation, budget reconstruction, interrupted
+write retention and client receipt matching. Tests use disposable SQLite stores and
+typed broker/Unix-stream protocol fixtures. They do not establish real Docker
+Compose/image-provider acceptance, application behavior on physical devices,
+WAN fleet performance or a long-duration production soak.
+
+Commands for local verification:
+
+```sh
+node scripts/run-go.mjs vet ./internal/fleetdeploy ./internal/fleetagent ./internal/control ./internal/store ./internal/compose ./internal/hostd
+node scripts/run-go.mjs test -count=1 ./internal/fleetdeploy ./internal/fleetagent ./internal/control ./internal/store ./internal/compose ./internal/hostd
+```

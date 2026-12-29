@@ -211,7 +211,9 @@ def prepare_payload(release_dir, output, max_bytes=128 << 20, architecture="amd6
     require(not output.exists() and not output.is_symlink(), "PAYLOAD_OUTPUT_ALREADY_EXISTS")
     require(not output.is_relative_to(release_dir) and not release_dir.is_relative_to(output),
             "PAYLOAD_SOURCE_OUTPUT_OVERLAP")
-    web = REPOSITORY_ROOT / "apps/web/dist" if workspace_web else release_dir / "web"
+    # The sibling web workspace is a fixed read-only input. Do not traverse the
+    # System/apps junction or copy its dist tree into the release beforehand.
+    web = REPOSITORY_ROOT.parent / "Apps/web/dist" if workspace_web else release_dir / "web"
     _directory(web)
     manifest_path = release_dir / "build-manifest.json"
     raw_manifest, manifest_identity = _read_regular(manifest_path, 1 << 20)
@@ -312,7 +314,7 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--max-bytes", type=int, default=128 << 20)
     parser.add_argument("--architecture", choices=("amd64", "arm64"), default="amd64")
-    parser.add_argument("--workspace-web", action="store_true", help="use the apps/web/dist build")
+    parser.add_argument("--workspace-web", action="store_true", help="use the sibling Apps/web/dist build")
     args = parser.parse_args()
     try:
         print(json.dumps(prepare_payload(args.release_dir, args.output, args.max_bytes, args.architecture,

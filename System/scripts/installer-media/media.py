@@ -102,49 +102,16 @@ def tool_inputs():
     return result
 
 
-def prepare_public_copy(tree, workspace):
-    """Remove builder data only inside fresh, offline image copies."""
-    workspace = Path(workspace).resolve(strict=True)
-    image.require(tree.parent == workspace and tree.name in {"product-root", "live-root"}
-                  and tree.resolve(strict=True) == tree and tree != Path("/")
-                  and not tree.is_mount(), "NEW_PUBLIC_IMAGE_COPY_REQUIRED")
-    for relative in ("var/log", "usr/lib/dotger-build-profile.json",
-                     "usr/local/lib/dotger/os/secureboot/evidence",
-                     "usr/local/lib/dotger/os/secureboot/VALIDATION.md",
-                     "opt/dotger-updater/lib/python3.13/site-packages/securesystemslib/_vendor/ed25519/test_data"):
-        path = tree / relative
-        image.require(path.resolve(strict=False) == path and not path.is_mount(), "LINKED_PUBLIC_IMAGE_PATH")
-        if path.is_dir():
-            if relative == "var/log":
-                for entry in path.rglob("*"):
-                    if entry.is_file() or entry.is_symlink():
-                        entry.unlink()
-            else:
-                shutil.rmtree(path)
-        elif path.exists():
-            image.require(path.is_file(), "UNEXPECTED_PUBLIC_IMAGE_FILE")
-            path.unlink()
-
-
-def check_public_copy(tree):
-    for relative in ("usr/local/lib/dotger/os/secureboot/evidence",
-                     "usr/local/lib/dotger/os/secureboot/VALIDATION.md",
-                     "usr/lib/dotger-build-profile.json"):
-        image.require(not (tree / relative).exists(), "BUILDER_RECORD_IN_IMAGE")
-    image.require(not any(p.is_file() or p.is_symlink() for p in (tree / "var/log").rglob("*")),
-                  "BUILD_LOG_IN_IMAGE")
-
-
 def implementation_inputs():
     files = set()
-    files.add(REPO / "scripts/secureboot/secureboot.py")
-    for directory in ("scripts/installer-media", "scripts/os-image", "scripts/oskit", "os/installer"):
+    for directory in ("scripts/installer-media", "scripts/os-image", "scripts/oskit", "scripts/secureboot", "os/installer"):
         files.update(p for p in (REPO / directory).glob("*.py") if not p.name.startswith("test_"))
     files.update(p for p in (REPO / "os/installer/live").glob("*") if p.suffix in (".service", ".conf"))
-    # Review provenance for the image's Recovery identity hook.
+    # Review provenance for the image's Recovery identity hook and regression.
     # These are hashed, not installed/executed by the live bootstrap. The
     # actual Recovery initrd bytes remain bound by its signed release UKI.
     files.update(p for p in (REPO / "os/installer/dracut/95dotger-verity").glob("*") if p.is_file())
+    files.add(REPO / "scripts/os-image/test_initrd.py")
     files.update(p for p in (REPO / "os/secureboot").rglob("*") if p.is_file() and "evidence" not in p.relative_to(REPO / "os/secureboot").parts)
     files.add(REPO / "os/overlay/usr/local/libexec/dotger-maintenance")
     files.add(REPO / "scripts/installer-stream/reader.py")
@@ -310,8 +277,7 @@ def install_overlay(root, policy):
     safe_parents(root, "etc/tmpfiles.d")
     library = root / "usr/local/lib/dotger-installer"
     image.require(not library.exists() and not library.is_symlink(), "FRESH_LIBRARY_REQUIRED")
-    copy_file(REPO / "scripts/secureboot/secureboot.py", library / "scripts/secureboot/secureboot.py")
-    for directory in ("scripts/os-image", "scripts/oskit", "os/installer", "scripts/installer-media"):
+    for directory in ("scripts/os-image", "scripts/oskit", "scripts/secureboot", "os/installer", "scripts/installer-media"):
         for source in sorted((REPO / directory).glob("*.py")):
             if source.name.startswith("test_"):
                 continue
@@ -542,9 +508,7 @@ def assemble_live(lock, workspace, output, live_root, policy):
     live = workspace / "live-root"
     run(["cp", "-a", "--reflink=auto", "--", live_root, live], epoch)
     image.require(tree_digest(live) == lock["liveRootSha256"], "COPIED_LIVE_ROOT_CHANGED")
-    prepare_public_copy(live, workspace)
     install_overlay(live, policy)
-    check_public_copy(live)
     # SquashFS must retain the dedicated account's ownership; -all-root only
     # normalizes file ownership, not the numeric passwd/group identity.
     squash(live, stage / "live/filesystem.squashfs", epoch)

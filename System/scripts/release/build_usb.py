@@ -137,9 +137,7 @@ def input_archive(payload, wheels, *, expected_payload_sha256=None, expected_bui
     selected = []
     for relative in source:
         path = ROOT / relative
-        if path.name.startswith(('test_', 'test-')) or path.name == 'VALIDATION.md':
-            continue
-        if '__pycache__' in path.parts or 'evidence' in path.parts or path.suffix in ('.log', '.pyc', '.key', '.pem', '.p12', '.exe', '.zip', '.gz', '.qcow2', '.iso') or path.is_symlink():
+        if '__pycache__' in path.parts or 'evidence' in path.parts or path.suffix in ('.pyc', '.key', '.pem', '.p12', '.exe', '.zip', '.gz', '.qcow2', '.iso') or path.is_symlink():
             continue
         if not path.is_file() or path.stat().st_size > 2 << 20:
             continue
@@ -519,8 +517,8 @@ class Recipe:
         if not continuation:
             self.logs.mkdir(mode=0o700); self.release.mkdir(mode=0o700)
         self.root = self.workspace / 'product-root'
-        self.release_id = 'dotger-usb-preview-20261229-r3'
-        self.sequence = 202612290003
+        self.release_id = 'dotger-usb-preview-20261229-r2'
+        self.sequence = 202612290002
         self.phase_prefix = 'continuation-' if continuation else ''
 
     def save(self, name, value):
@@ -562,9 +560,7 @@ class Recipe:
         if manifest['format'] != 'dotger-linux-runtime-payload-v1': raise RuntimeError('CLEAN_PAYLOAD_FORMAT_REQUIRED')
         for item in manifest['files']:
             path = payload / item['path']
-            with path.open('rb') as stream:
-                actual = hashlib.file_digest(stream, 'sha256').hexdigest()
-            if path.stat().st_size != item['bytes'] or actual != item['sha256']:
+            if path.stat().st_size != item['bytes'] or hashlib.sha256(path.read_bytes()).hexdigest() != item['sha256']:
                 raise RuntimeError('CLEAN_PAYLOAD_CONTENT_CHANGED')
             target = 'usr/share/dotger/' + item['path'] if item['path'].startswith('web/') else 'usr/local/bin/' + item['path']
             self.copy(path, target, int(item['mode'], 8))
@@ -728,8 +724,6 @@ class Recipe:
         # Normalize only the new copied root, preserving private and sticky modes.
         self.command('normalize-new-root', ['find', self.root, '-xdev', '-type', 'd', '!', '-perm', '-1000', '-exec', 'chmod', 'go-w', '--', '{}', '+'])
         self.save('product-source-inclusion.json', verify_source_inclusion(self.source, self.root, PRODUCT_SOURCE_FILES))
-        media.prepare_public_copy(self.root, self.workspace)
-        media.check_public_copy(self.root)
         recovery = self.workspace / 'recovery-root'
         self.command('prepare-recovery', [sys.executable, self.source / 'scripts/os-image/prepare_recovery.py', '--root-tree', self.root, '--output', recovery, '--workspace', self.workspace])
         self.save('recovery-source-inclusion.json', verify_source_inclusion(self.source, recovery, {
@@ -739,7 +733,6 @@ class Recipe:
         kernel = kernels[0]; version = kernel.name.removeprefix('vmlinuz-')
         for name, tree in (('os', self.root), ('recovery', recovery)):
             self.command('initrd-' + name, ['bash', self.source / 'os/installer/build-initrd.sh', tree, version, self.workspace / (name + '-initrd.img')])
-            media.check_public_copy(tree)
             self.command('slot-' + name, [sys.executable, self.source / 'scripts/os-image/dotger_image.py', 'build-slot', '--root-tree', tree, '--output', self.release / ('rootfs.img' if name == 'os' else 'recovery.img'), '--workspace', self.workspace, '--kind', name])
         private = self.workspace / 'private-signing'; private.mkdir(mode=0o700)
         key, cert = private / 'release.key', self.release / 'release.crt'

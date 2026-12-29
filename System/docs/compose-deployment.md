@@ -30,7 +30,7 @@ Compose가 비활성인 Linux 호스트에서는 `dotger-hostd` 시작 인자에
 
 12월 두 번째 개발판의 부팅 스크립트는 설치 때 고정한 관리망 주소가 RFC 1918 범위에 속하는 경우에만 해당 주소를 두 서비스에 전달한다. DHCP 임대 주소는 재부팅 후 바뀔 수 있어 전달하지 않는다. 주소를 전달해도 명시적으로 지정한 포트만 해당 주소에 열린다.
 
-포트의 기본 호스트 주소는 `127.0.0.1`이다. 다른 장비에서 접근해야 할 때만 control과 Linux의 로컬 Unix 소켓을 사용하는 hostd 양쪽에 같은 장비 주소를 `--publish-ip` 또는 `DOTGER_PUBLISH_IP`로 지정한다. 개별 포트를 노출하려면 짧은 형식에는 해당 주소, 호스트 포트, 컨테이너 포트를 순서대로 쓰거나 긴 형식의 `host_ip`에 등록한 주소를 지정한다. 주소가 생략된 포트는 그대로 루프백에 바인딩된다. 전체 인터페이스, 공인 주소, 다른 사설 주소는 허용하지 않는다. 검토 화면에서 실제 바인딩과 공개 경고를 확인한다. **그 주소로 연결할 수 있는 다른 클라이언트가 서비스에 접근할 수 있으므로 방화벽과 서비스 인증을 먼저 설정한다.** 관리 웹의 로그인은 배포한 앱의 인증을 대신하지 않는다.
+포트의 기본 호스트 주소는 `127.0.0.1`이다. 다른 장비에서 접근해야 할 때만 control과 Linux의 로컬 Unix 소켓을 사용하는 hostd 양쪽에 같은 장비 주소를 `--publish-ip` 또는 `DOTGER_PUBLISH_IP`로 지정한다. 예를 들어 등록한 사설 IPv4가 `192.168.1.20`이면 YAML의 `"192.168.1.20:18080:8080"` 또는 긴 형식의 `host_ip: 192.168.1.20`으로 개별 포트를 공개한다. 주소가 생략된 포트는 그대로 루프백에 바인딩된다. 전체 인터페이스, 공인 주소, 다른 사설 주소는 허용하지 않는다. 검토 화면에서 실제 바인딩과 공개 경고를 확인한다. **그 주소로 연결할 수 있는 다른 클라이언트가 서비스에 접근할 수 있으므로 방화벽과 서비스 인증을 먼저 설정한다.** 관리 웹의 로그인은 배포한 앱의 인증을 대신하지 않는다.
 
 ### 포트 충돌 처리
 
@@ -152,6 +152,14 @@ Compose `up`은 다중 서비스 트랜잭션이 아니다. 일부 서비스의 
 
 Compose 프로젝트 컨테이너는 기존 단일 컨테이너 화면과 fleet의 개별 container 변경 경로에서 읽기 전용으로 처리한다. 프로젝트 fence를 우회하는 start/stop/restart/remove를 허용하지 않는다. [다중 장비 Compose 배포](fleet-compose-deployments.md)는 별도 설정과 서명된 아티팩트 검증 절차를 따른다. 로컬 편집기의 YAML과 사설 주소 등록은 원격 장비에 전파되지 않는다.
 
-## 참고 자료
+## 검증 범위
 
-[Docker Compose 모델](https://docs.docker.com/compose/intro/compose-application-model/), [config](https://docs.docker.com/reference/cli/docker/compose/config/), [up](https://docs.docker.com/reference/cli/docker/compose/up/).
+Windows에서 `System` 기준 `node tests/browser/phase2.mjs`는 별도 임시 서버·SQLite 계정으로 데스크톱과 390px 화면을 검사한다. 기본 빌드 또는 `DOTGER_RELEASE_DIR` 아래의 `bin/windows-amd64`, `web`을 사용한다. 기본값은 보고서·화면 저장 없음이다. `DOTGER_BROWSER_EVIDENCE=1`을 설정한 경우에만 `artifacts/evidence/phase2-browser-<임의 식별자>`에 새 결과를 보관한다. 시험 서버 종료 후 전용 임시 데이터는 정리한다.
+
+이 시험은 JSON·YAML 가져오기, 비밀 필드와 중복 키 거부, 루프백 검토, 편집 후 동의 초기화, 암호화 이력에서 정규화된 JSON 불러오기, 카탈로그 검토의 무변경과 동명 프로젝트 충돌 방지까지 검사한다. Windows 시험용 호스트의 Compose 실행기는 꺼져 있으므로 접수 후 실패가 이력에 남는지 확인한다.
+
+새 테스트는 허용 모델 렌더링, host escape/중복키/보간/불허 레지스트리, 합계 자원과 의존성 DAG, SQLite CAS·원자 저장·idempotency·unknown 격리·이력 보존, HTTPS/CSRF와 암호화 job 전달, hostd ownership·재생 방지·unknown quarantine 및 UI 응답 파서를 검증한다. 가짜 Docker/Compose adapter를 사용하는 테스트는 실제 CLI 플러그인의 동작이나 Docker daemon의 자원 격리를 증명하지 않는다.
+
+제품 인수 시에는 대상 Linux Docker와 Compose 조합에서 config/up/stop, 2서비스 통신, named volume 보존, 외부 namespace 거부, pull 오류·healthy timeout·프로세스 중단·hostd 재시작과 원장 복구, 재부팅 후 restart 정책, 방화벽과 사설 주소 접근을 별도로 확인한다.
+
+근거: [Docker Compose 모델](https://docs.docker.com/compose/intro/compose-application-model/), [config](https://docs.docker.com/reference/cli/docker/compose/config/), [up](https://docs.docker.com/reference/cli/docker/compose/up/). 2026-10-18 공식 문서 확인. 위 제한과 데이터 계약은 Dotger의 구현 결정이다.

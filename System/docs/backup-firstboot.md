@@ -15,7 +15,7 @@
 
 registry ID는 `system-local`, 이름은 `System local snapshots`다. config 기본값은 `keep=7`, `intervalSeconds=3600`, `maxDatabaseBytes=67108864`다. 이 값은 자동 정책 활성화를 의미하지 않는다. 정책 DB에 INSERT하지 않으며 사용자가 웹에서 저장소와 정책을 선택해야 한다. 관리 저장소의 실제 범위는 기존 Go 구현의 관리 DB와 job vault이며 전체 DATA나 Docker volume을 포함한다고 표시하지 않는다.
 
-같은 DATA 디스크의 로컬 사본은 **디스크 고장·분실·랜섬웨어에 대한 독립 재해 복구를 보장하지 않는다.** 운영 사용자는 키의 독립 보관과 별도 장비·원격 저장소의 사본 및 복원 절차를 준비해야 한다. 이 helper가 운영 키를 외부로 출력하거나 자동 전송하지 않는다.
+같은 DATA 디스크의 로컬 사본은 **디스크 고장·분실·랜섬웨어에 대한 독립 재해 복구를 보장하지 않는다.** 운영 사용자는 키의 독립 보관과 별도 장비·원격 저장소의 사본 및 복원 시험을 준비해야 한다. 이 helper가 운영 키를 외부로 출력하거나 자동 전송하지 않는다.
 
 ## 초기화와 중단 후 처리
 
@@ -42,8 +42,13 @@ marker는 원래 bytes를 보존하고, 다음 실행은 `OPERATOR_REVIEW_REQUIR
 의미하지 않는다. 이전 frozen root와 해당 실패 증거는 수정하지 않는다.
 
 root initializer의 capability bounding set은 `CHOWN`, `DAC_OVERRIDE`, `FOWNER`, `SETUID`,
-`SETGID` 다섯 개로 제한하고 `AmbientCapabilities=CAP_SETUID`를 명시한다.
+`SETGID` 다섯 개로 제한하고 `AmbientCapabilities=CAP_SETUID`를 명시한다. systemd 257.13의
+seccomp 적용 경로는 ambient에 명시하지 않은 SETUID를 effective/permitted set에서 제거할 수 있어,
+Python이 고정 CLI child를 UID991로 낮추는 동작이 EPERM으로 실패했다. 다른 sandbox 설정을 유지한
+독립 transient 시험에서 이 최소 설정으로 keygen/init이 성공했고, child의
+permitted/effective/ambient capability는 0, NoNewPrivileges=1과 seccomp filter는 유지됐다.
 이는 root initializer의 고정 권한 하향 동작을 허용하는 설정이며 UID991 CLI에 capability를 부여하지 않는다.
+제품 immutable root에서의 실제 첫 부팅 성공은 별도 인수 시험으로 확인해야 한다.
 
 ## immutable root 연결
 
@@ -63,3 +68,19 @@ ReadOnlyPaths=/data/backup-keys
 ```
 
 초기화 unit은 DATA/mount-state 뒤에서 실행하고 source/runtime/privileged 영역을 읽기 전용으로 둔다. 새 디렉터리를 만들기 위해 root initializer에는 `/data`와 `/os-state` 쓰기가 필요하지만, child CLI는 991로 내려간다. registry/키는 control/worker가 읽기만 하며 source DB 접근 정책과 기존 management DATA gate는 계속 적용한다. 이 문서의 unit 연결은 installer 담당 파일에서 수행한다. helper 자체에는 root 경로나 CLI executable을 바꾸는 사용자 CLI 옵션이 없다.
+
+## 검증과 배포 경계
+
+Linux root fixture에서 다음을 실행한다.
+
+```text
+python3 -W error::ResourceWarning -m unittest discover -s scripts/backup-init -p 'test_*.py'
+```
+
+기본 검사는 실제 운영 source/repo를 열지 않고 새 임시 경로만 쓴다. 실제 Go CLI 검사는 root가 새 `/opt/dotger-backup-init-lab-*` 아래에 검증한 바이너리를 복사하고 `DOTGER_BACKUP_TEST_CLI`에 그 **공개 실행 경로**를 지정할 때만 실행된다. 이 환경 변수에는 키 bytes가 들어가지 않으며 제품 서비스는 이를 사용하지 않는다. 시험은 `keygen/init`만 수행하고 snapshot·restore·서비스 활성화를 하지 않는다. fixture 키는 테스트의 private 디렉터리에만 생성되고 teardown에서 정리되며 보고서에는 복사하지 않는다.
+
+2026-10-18(UTC) 격리 Linux에서 **28/28 검사**가 통과했다. 이 중 실제 Go CLI 시험 하나는 정상 초기화와 keygen 완료 직후 중단을 각각 새 경로에서 수행해, keygen/init 네 호출과 재개 시 재키 생성 없음, 기존 artifact byte 보존, fixture source 무변경을 확인했다. 나머지 27개는 권한·링크·부분 파일·고정 명령·단계 재개와 policy 비활성 경계다. 실제 제품 첫 부팅의 unit 시작·웹 저장소 표시·snapshot/verify/restore는 상위 제품 VM 시험의 별도 증거가 필요하다.
+
+새 full-root-tree-v3에 helper와 dropin을 설치한 뒤 의도적으로 mask한 getty를 제외한 enabled unit 26개가 `systemd-analyze verify --root=... --generators=no --man=no`로 통과했다. native tmp/var mount, escaped OS_STATE mount, DATA 장치 허용 목록, control/worker의 초기화 dependency와 registry 환경 변수를 확인했다. 실제 root에 설치된 console/backup-init helper hash도 최종 소스와 일치했다. 이 **offline preflight**는 `scripts/backup-init/full-root-unit-preflight.json`에 별도 기록하며 실제 unit 시작이나 부팅 성공으로 집계하지 않는다.
+
+공개 검사 결과는 `scripts/backup-init/validation.json`에 저장한다. 롤백은 이전 검증 root로 돌아가고 새 unit/dropin 적용을 보류하는 방식이다. 생성된 키·registry·repo·원장을 지우거나 이전 키로 덮어쓰지 않는다. DB migration은 없으며 추가 runtime 환경 변수는 control/worker의 `DOTGER_BACKUP_CONFIG`다. Secure Boot 고정 소스·서명·OVMF 증거는 변경하지 않는다.

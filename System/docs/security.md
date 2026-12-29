@@ -1,4 +1,4 @@
-# Security boundaries
+# Security boundaries for the development alpha
 
 ## Principals and privileged actions
 
@@ -8,7 +8,7 @@ The root operation journal lives at `/data/privileged/hostd`, below root-owned p
 
 Owner and administrator may mutate Docker resources and manage users. Operator may manage its own project records; viewer reads permitted inventory. Project ownership is checked in the repository. Docker containers are not yet mapped to per-project authorization, so operators cannot mutate host containers. `io.dotger.managed` marks hostd-created resources; the label is not a substitute for user authorization. Externally created containers remain read-only through the broker even for an administrator.
 
-Hostd accepts image registries from a fixed administrator allowlist, defaults to `docker.io,ghcr.io`, and does not accept a registry URL from API users. Container creates impose CPU/memory limits, drop all capabilities, set `no-new-privileges`, prohibit privileged mode, host bind mounts, devices and arbitrary labels, and bind requested ports to loopback by default. Workload images remain untrusted code: this alpha does not establish strong hostile multi-tenant isolation. Root-in-image execution is not claimed to be rootless Docker. See [Compose networking](compose-deployment.md) for optional fixed private IPv4 bindings.
+Hostd accepts image registries from a fixed administrator allowlist, defaults to `docker.io,ghcr.io`, and does not accept a registry URL from API users. Container creates impose CPU/memory limits, drop all capabilities, set `no-new-privileges`, prohibit privileged mode, host bind mounts, devices and arbitrary labels, and publish requested ports only on host loopback. Workload images remain untrusted code: this alpha does not establish strong hostile multi-tenant isolation. Root-in-image execution is not claimed to be rootless Docker.
 
 ## Identity and browser requests
 
@@ -20,14 +20,16 @@ The API rejects unsupported JSON fields, bounds bodies and queries, validates ID
 
 ## Persistence and uncertain results
 
-Queued payloads are AES-256-GCM ciphertext with job identity as associated data. The local vault key is a sensitive recovery dependency; encryption at rest is not protection against a compromised control UID. Preserve the key and database together during a stopped, consistent backup. Review [backup scope](backup.md) before a restore.
+Queued payloads are AES-256-GCM ciphertext with job identity as associated data. The local vault key is a sensitive recovery dependency; encryption at rest is not protection against a compromised control UID. Preserve the key and database together during a stopped, consistent backup. Full backup automation and rotation are future requirements.
 
-Initial vault publication writes and fsyncs a complete private temporary key, publishes it with an exclusive hard link, and syncs the final file and Linux parent directory before use. Competing initializers read the same complete key and sync publication before using it. Existing keys are never replaced; a partial key or sync failure stops startup. Windows directory fsync is outside the Linux durability claim.
+Initial vault publication writes and fsyncs a complete private temporary key, publishes it with an exclusive hard link, and syncs the final file and Linux parent directory before use. Competing initializers read the same complete key and sync publication before using it. Existing keys are never replaced; a partial key or sync failure stops startup. Thread and separate-process cross-decryption tests cover concurrency. Windows directory fsync is outside the Linux durability claim, and an actual power-loss acceptance test remains outstanding.
 
 SQLite transactions enforce scoped idempotency, authorization, resource locking and job claim fencing. Expired running leases are quarantined for human reconciliation, not retried blindly. Hostd writes its operation intent before contacting Docker and its result afterwards, locks the journal against a second broker, and turns interrupted operations into `needs_attention` on startup. Network loss after sending a mutation, an invalid success response or failure to persist the result remains an unknown outcome. A successful control API enqueue only means acceptance, not completed Docker execution.
 
 Hostd's initial journal is a bounded JSON snapshot with a 100,000-entry ceiling and fsync+rename on Linux. Compaction, retention policy and high-throughput operation storage are not yet implemented; a capacity or journal error must stop effects rather than lose intent. Never delete journal entries merely to make a failed operation run again.
 
-## Logging
+## Logging and remaining acceptance
 
 Structured logs use request/job IDs and error codes. Passwords, session cookies, pairing tokens, vault plaintext, registry credentials, Docker inspect environment and raw daemon error bodies are not logged. Container log output can itself contain secrets; log access is administrator-only, audited, returned with no-store, and never copied into audit bodies. Only reserved management metadata is returned from container labels.
+
+The present tests cover authentication/CSRF, role denial, strict requests, storage restarts, independent worker claims, fencing, privilege policy, journal replay and Docker transport uncertainty. They do not prove kernel isolation, resistance to a hostile root process, real hardware reliability, signed updates, Secure Boot, offline disaster recovery or a third-party security audit. Those gates remain required before operational release.

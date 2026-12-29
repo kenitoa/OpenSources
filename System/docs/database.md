@@ -1,6 +1,6 @@
 # Persistent control data and migrations
 
-The implemented management store is SQLite in WAL mode with foreign keys and `synchronous=FULL`. The pure Go driver is pinned in `go.mod`/`go.sum`; no CGO or separate database server is required. Startup verifies WAL and a SQLite runtime of at least 3.53.4, including the upstream WAL fixes.
+The implemented management store is SQLite in WAL mode with foreign keys and `synchronous=FULL`. The pure Go driver is pinned in `go.mod`/`go.sum`; no CGO or separate database server is required. Startup verifies WAL and a SQLite runtime of at least 3.53.4, including the upstream WAL fixes. The pinned runtime version is printed by the persistence test, not inferred from the driver package name.
 
 Default local layout:
 
@@ -53,6 +53,8 @@ There is no automatic schema downgrade. Future migrations must state compatibili
 
 Losing `secrets.key` makes queued job payloads unreadable. Copying it without the DB does not restore accounts or idempotency history. The management-only encrypted snapshot/restore CLI is implemented; key rotation, application-volume/offsite recovery, recovery UI and production disaster recovery drills remain separate gates. Restored directories carry markers enforced before control/worker opens SQLite.
 
-## References
+## Verification
 
-[modernc SQLite package](https://pkg.go.dev/modernc.org/sqlite), [Go Argon2 package](https://pkg.go.dev/golang.org/x/crypto/argon2). The resolved module proxy releases are `modernc.org/sqlite v1.60.1` and `golang.org/x/crypto v0.58.0`. Licenses and transitive checksums are part of the dependency graph; release packaging must include the relevant notices and vulnerability scan evidence.
+`go test ./internal/security ./internal/store ./internal/control` exercises Argon2id validation, authenticated encryption/persistence/tamper detection, real SQLite migrations/WAL/reopen, first-owner consumption, session persistence/revocation, ownership/RBAC, durable idempotency, concurrent claims, stale fences, crash quarantine and HTTPS/CSRF/origin/Host boundaries. Broker tests use an explicitly identified HTTP contract fixture, not a real Docker daemon. Running those tests does not prove Docker operations, physical boot, signed image updates, power-loss behavior, independent restore or production security acceptance.
+
+Dependency references verified on 2026-10-18: [modernc SQLite package](https://pkg.go.dev/modernc.org/sqlite), [Go Argon2 package](https://pkg.go.dev/golang.org/x/crypto/argon2). The resolved module proxy releases are `modernc.org/sqlite v1.60.1` and `golang.org/x/crypto v0.58.0`. Licenses and transitive checksums are part of the dependency graph; release packaging must include the relevant notices and vulnerability scan evidence.

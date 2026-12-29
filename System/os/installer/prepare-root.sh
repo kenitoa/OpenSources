@@ -78,9 +78,7 @@ for module in dotger_image device_installer rauc_adapter configure_root workload
 done
 install -m 0644 "$repo/scripts/oskit/oskit.py" "$lib/scripts/oskit/"
 install -m 0644 "$repo/scripts/secureboot/secureboot.py" "$lib/scripts/secureboot/"
-install -d "$lib/os/secureboot/patches"
-install -m 0644 "$repo/os/secureboot/"{source.lock.json,builds.lock.json,NOTICE.md} "$lib/os/secureboot/"
-install -m 0644 "$repo/os/secureboot/patches/"{development,production}.patch "$lib/os/secureboot/patches/"
+cp -a "$repo/os/secureboot/." "$lib/os/secureboot/"
 install -m 0644 "$repo/os/overlay/usr/local/libexec/dotger-maintenance" "$lib/os/overlay/usr/local/libexec/"
 printf '#!/bin/sh\nexec python3 /usr/local/lib/dotger/scripts/os-image/firstboot.py "$@"\n' > "$root/usr/local/libexec/dotger-firstboot"
 printf '#!/bin/sh\nexec python3 /usr/local/lib/dotger/scripts/os-image/rauc_adapter.py "$@"\n' > "$root/usr/local/libexec/dotger-rauc"

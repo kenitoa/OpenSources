@@ -1,4 +1,4 @@
-# Dotger OS management architecture
+# Implemented architecture — alpha 0.1
 
 ```mermaid
 flowchart TD
@@ -31,9 +31,9 @@ The Linux units use `User=root` plus the dedicated control group for hostd's soc
 5. Hostd constructs the Docker request itself and persists a terminal result. The worker persists the result and audit transition in SQLite.
 6. Interrupted or ambiguous effects become `needs_attention`. Both the control store and host journal prevent silent replay. Reconciliation is a documented administrator procedure, not an automatic retry button.
 
-The worker allows up to four minutes for an operation and holds a five-minute lease. Image pulls have a 210-second deadline. Read requests have shorter independent budgets.
+Operation contexts, response waits and durable leases follow the [deadline decision](adr/0003-align-operation-deadlines.md). The QEMU development profile uses a 120-second normal-operation budget; image pulls remain bounded to 210 seconds below the worker's four-minute total and five-minute lease. Read requests have shorter independent budgets.
 
-Projects group resources by owner and access policy. See [Compose deployments](compose-deployment.md) for the supported deployment model and the restrictions on networking, resource limits and storage.
+Project records currently track ownership and description only. They do not create Compose stacks. Volume and network creation is supported, but arbitrary attachment, mounts and deletion are intentionally absent until policy and data-loss acceptance are implemented. Docker's CLI/Buildx/Compose packages in the guest are separate from the implemented management API.
 
 ## State ownership
 
@@ -45,10 +45,10 @@ Projects group resources by owner and access policy. See [Compose deployments](c
 | `/data/runtime/containerd` | containerd persistent root |
 | `/data/runtime/buildkit` | Reserved for a separately managed BuildKit service; not currently enabled |
 | `/data/workloads` | Reserved workload data layout; host bind-mount API not enabled |
-| `/data/staging` | Staging area for update and restore operations |
+| `/data/staging` | Reserved future update/restore staging; no updater currently enabled |
 
-See [Linux service deployment](deployment.md) for service accounts and [backup boundaries](backup.md) for the data that must be preserved when migrating a device.
+The current Debian cloud root is writable. The UEFI VM is a reproducible development input, not the proposed immutable A/B production image. Package versions and boot inputs are pinned in `os/versions.lock.json`; that lock does not constitute a signed release chain.
 
 ## Configuration and recovery
 
-Environment variables are read by the Go services; `.env.example` is documentation and is not implicitly sourced by `npm start`. The local launcher deliberately fixes loopback listener/transport addresses; installed Linux services use explicit flags and root-owned provisioning configuration. See the [API](api.md), [database](database.md), [security](security.md) and [recovery](recovery.md) guides.
+Environment variables are read by the Go services; `.env.example` is documentation and is not implicitly sourced by `npm start`. The local launcher deliberately fixes loopback listener/transport addresses; installed Linux services use explicit flags and root-owned provisioning configuration. See [API](api.md), [database](database.md), [security](security.md), [deployment](deployment.md), and [recovery](recovery.md) for exact configuration and remaining acceptance gates.
